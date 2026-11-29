@@ -515,10 +515,22 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   code change; LEDGER 383).** <account>\Pictures root: 597 images, 0 subfolders, 0 sha256 /
   0 pHash duplicates; 327 cleandone added, 431 uncleaned/held copies Recycle-Binned.
 
-- **WALLPAPER-SYNC - OPEN (2026-11-16, session 97).** No LW tool copies newly cleaned
-  images into the wallpaper folder. Build one TDD (a `tools/lw_wallpaper_rotate.py`
-  subcommand or a cleaning-done promotion step): copy `<slug>_cleandone.png` into the
-  Pictures root, Recycle-Bin that slug's uncleaned copy, dedupe by sha256 plus pHash.
+- **WALLPAPER-SYNC - TOOL SHIPPED, APPLY OPEN (b037876, 2026-11-29, W48 LW-3).**
+  `tools/lw_wallpaper_sync.py` (dry run default, `--apply` acts): copies missing
+  `<slug>_cleandone.png` into the Pictures root, Recycle-Bins that slug's uncleaned copies,
+  dedupes by sha256 plus pHash. Live dry run (no pHash): copy 1, recycle 236 - mostly
+  `_cleaninitial` copies session 97 kept; confirm in an attended session before `--apply`
+  (deletions are a headless floor).
+
+- **LW-3-SCHED - OPEN (2026-11-29, MAIN ORDER W48 LW-3).** Give the image pipeline one
+  kind=build slice a week (lane schedule). Done when a kind=build usage row lands from it.
+  Left: registering a scheduled task is D5 in LW's responder deny set, and a build run
+  did not fit the 40-minute drive; the first slice's content (the sync step) is b037876.
+
+- **ANSWERS-OWED - OPEN (2026-11-29, W48 LW-2).** `python tools/lw_inbox_responder.py
+  --answers-owed` (also printed and stamped by `lw_next_session.py --write` at /done) reads
+  1 after the W48 ANSWER: MAIN ORDER 2026-11-08-1200 (model-and-effort feedback memory)
+  has no LW ANSWER naming it. Answer it (or record why not) to reach 0.
 
 - **DA logo veil from purchased clean pairs - DONE 2026-11-15 (149ce0d a2eb6c3 8aa837f
   b85fcc9 10b0f48 182758c 784e120 5c67b81; LEDGER 370-377).** Pair-derived veil matte

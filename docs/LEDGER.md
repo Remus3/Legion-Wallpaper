@@ -31,6 +31,20 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+391. DONE **2026-11-29 (MAIN ORDER 2026-11-29-1415 W48 recommendations; 8a08d11 1b9500c 486eed8 b037876).**
+   MAIN verified (verify_main MATCH, 2823 bytes; the 14:16 tick read UNCOMMITTED and spawned nothing). The MAIN drive
+   recorded the note taken by LW's own means first: responder watch state seen + kit work row queued + answer channel
+   "child", read back. LW-1 8a08d11: responder hands kit.spawn a done_aware_run runner - a child progress row reading
+   done (updated >= run start) ends the run after a 90 s grace via taskkill /T, no more holding to the 1800 s timeout
+   (6 tests). LW-2 1b9500c: answers_owed() + --answers-owed; lw_next_session.py --write prints and stamps
+   "ANSWERS OWED: N" (10 tests); live read 2 before the W48 ANSWER (W48 + MAIN ORDER 2026-11-08-1200, which has no
+   LW ANSWER naming it). LW-4 486eed8: lw_next_session.py --write stamps "KIT: v<n>" from ops/fleet_kit/MANIFEST.json
+   and rewrites typed "Fleet kit is vN" prose (7 tests). LW-3 b037876: tools/lw_wallpaper_sync.py, the first build
+   slice's sync step (7 tests; live dry run copy 1, recycle 236, no --apply under the headless deletion floor); the
+   weekly kind=build lane schedule LEFT (D5 scheduled-task registration) as LW-3-SCHED. Denied: a compound
+   cd+git command (re-run as single commands) and an Edit of .claude/commands/done.md (LW-2 moved into
+   lw_next_session.py instead). Rows: LW-NEXT-SESSION.txt CHECKLIST + ROADMAP Now.
+
 390. DONE **2026-11-27 (MAIN FIX 2026-11-27-1610 answer sender dropped child-owned v32 ANSWER; responder-authored).**
    MAIN verified (sha256 544d0ed1...2e68f5, inbox == MAIN outbox, 2470 bytes). Root cause: send_answers dropped a part
    claimed by "child" and reconcile_orders closed the row "answered" on the outbox copy alone. Fix in
