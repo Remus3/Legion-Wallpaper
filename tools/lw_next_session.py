@@ -220,6 +220,39 @@ def stamp_answers_owed(text, count):
     return line + "\n" + body
 
 
+# MAIN ORDER 2026-11-29-1415 item LW-4 (W48): the hand-off kit line is written
+# FROM ops/fleet_kit/MANIFEST.json, never by hand (session 100's hand-off still
+# said v31 after v33 landed). A generated `KIT:` line goes under SESSION, and any
+# typed "Fleet kit is vN (...)" prose is rewritten to the manifest version.
+MANIFEST = Path(__file__).resolve().parent.parent / "ops" / "fleet_kit" / "MANIFEST.json"
+KIT_LINE = re.compile(r"^KIT:[^\n]*\n?", re.M)
+KIT_PROSE = re.compile(r"Fleet kit is v\d+(?: \([^)]*\))?")
+
+
+def kit_version(path=None):
+    """MANIFEST.json "version" as an int, or None when unreadable. Never raises."""
+    try:
+        import json
+        return int(json.loads(Path(path or MANIFEST).read_text(encoding="utf-8"))["version"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def stamp_kit(text, version):
+    """`text` with exactly one generated `KIT:` line under SESSION, typed kit
+    prose rewritten to `version` (left alone when the version is unknown)."""
+    line = ("KIT: UNKNOWN (ops/fleet_kit/MANIFEST.json unreadable)" if version is None
+            else f"KIT: v{version} (ops/fleet_kit/MANIFEST.json)")
+    body = KIT_LINE.sub("", text)
+    if version is not None:
+        body = KIT_PROSE.sub(f"Fleet kit is v{version} (KIT line)", body)
+    m = SESSION_LINE.search(body)
+    if m:
+        end = m.end()
+        return body[:end] + "\n" + line + body[end:]
+    return line + "\n" + body
+
+
 def compose_handoff(text, engine=None):
     """The hand-off with its "Operator asks" block rendered FROM the task engine.
 
@@ -258,7 +291,8 @@ def main(argv=None):
     except OSError:
         previous = ""
     owed = owed_count()
-    text = compose_handoff(stamp_answers_owed(stamp_session(text, previous), owed))
+    text = stamp_kit(stamp_session(text, previous), kit_version())
+    text = compose_handoff(stamp_answers_owed(text, owed))
     try:
         written = write_handoff(text)
     except ValueError as exc:
