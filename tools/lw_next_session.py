@@ -186,6 +186,40 @@ def stamp_session(text, previous):
     return line + "\n" + body
 
 
+# MAIN ORDER 2026-11-29-1415 item LW-2 (W48): /done prints the count of answers
+# owed and not yet sent, and the hand-off carries it as a GENERATED line under
+# SESSION (lw_inbox_responder.answers_owed, read-only). Goal: 0.
+ANSWERS_LINE = re.compile(r"^ANSWERS OWED:[^\n]*\n?", re.M)
+
+
+def _answers_owed():
+    try:
+        import lw_inbox_responder
+    except ImportError:  # running with tools/ off sys.path
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import lw_inbox_responder
+    return lw_inbox_responder.answers_owed()
+
+
+def owed_count():
+    """len(answers_owed()), or None when it could not be read. Never raises."""
+    try:
+        return len(_answers_owed())
+    except Exception:  # noqa: BLE001 - an unreadable ledger must not fail /done
+        return None
+
+
+def stamp_answers_owed(text, count):
+    """`text` with exactly one `ANSWERS OWED: <n|UNKNOWN>` line, under SESSION."""
+    line = f"ANSWERS OWED: {'UNKNOWN' if count is None else count}"
+    body = ANSWERS_LINE.sub("", text)
+    m = SESSION_LINE.search(body)
+    if m:
+        end = m.end()
+        return body[:end] + "\n" + line + body[end:]
+    return line + "\n" + body
+
+
 def compose_handoff(text, engine=None):
     """The hand-off with its "Operator asks" block rendered FROM the task engine.
 
@@ -223,13 +257,15 @@ def main(argv=None):
         previous = resolve_target().read_text(encoding="utf-8", errors="replace")
     except OSError:
         previous = ""
-    text = compose_handoff(stamp_session(text, previous))
+    owed = owed_count()
+    text = compose_handoff(stamp_answers_owed(stamp_session(text, previous), owed))
     try:
         written = write_handoff(text)
     except ValueError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     print(written)
+    print(f"answers owed: {'UNKNOWN' if owed is None else owed}")
     return 0
 
 

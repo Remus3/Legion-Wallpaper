@@ -1486,6 +1486,47 @@ def reconcile_orders(root: Path | None = None, outbox: Path | None = None,
             "orders_closed": closed}
 
 
+def answers_owed(root: Path | None = None, outbox: Path | None = None) -> list[dict]:
+    """MAIN ORDER 2026-11-29-1415 item LW-2 (W48): the answers owed and not sent.
+
+    Every pending WORK row (kit `pending_work`) with no ANSWER of ours in the
+    outbox naming its sha256 or file name ("no answer written"), or whose
+    ANSWER the destination inbox does not hold byte-for-byte ("answer not
+    delivered"). Read-only: never delivers, never closes a row - /done prints
+    the count, the tick's reconcile_orders does the closing.
+    """
+    root = Path(lw_headless_env.FLEET_ROOT) if root is None else Path(root)
+    outbox = OUTBOX if outbox is None else Path(outbox)
+    replies = []
+    if outbox.is_dir():
+        for path in sorted(outbox.glob(f"*-from-{SELF_CODE}-ANSWER-*")):
+            with contextlib.suppress(OSError):
+                replies.append((path, path.read_bytes()))
+    owed = []
+    for row in fleet_inbox.pending_work(root):
+        keys = [str(row.get("sha256")), str(row.get("note"))]
+        hit = next((p for p, body in replies
+                    if any(k.encode("utf-8") in body for k in keys if k != "None")), None)
+        if hit is None:
+            owed.append({"note": str(row.get("note")), "why": "no answer written"})
+            continue
+        m = _OUTBOX_ANSWER.search(hit.name)
+        dest = carrier_inbox(m.group(1)) if m else None
+        data = dict(replies)[hit]
+        want = hashlib.sha256(data).hexdigest()
+        reached = False
+        if dest is not None and Path(dest).is_dir():
+            for other in Path(dest).iterdir():
+                with contextlib.suppress(OSError):
+                    if (other.is_file() and other.stat().st_size == len(data)
+                            and hashlib.sha256(other.read_bytes()).hexdigest() == want):
+                        reached = True
+                        break
+        if not reached:
+            owed.append({"note": str(row.get("note")), "why": "answer not delivered"})
+    return owed
+
+
 def _orders(payload: dict, runlog: Path, dry_run: bool) -> None:
     """`reconcile_orders` into the payload; an error is reported, never raised."""
     try:
@@ -1593,6 +1634,9 @@ def build_parser() -> argparse.ArgumentParser:
                     default=None, help="record one written note against the cap")
     ap.add_argument("--pending-orders", action="store_true",
                     help="read the pending-ORDER list, close the answered rows, print it")
+    ap.add_argument("--answers-owed", action="store_true",
+                    help="W48 LW-2 (/done): print 'answers owed: N' - pending WORK rows "
+                         "with no ANSWER written or none delivered; read-only")
     ap.add_argument("--answer-channel", nargs=2, metavar=("NOTE", "CHANNEL"),
                     default=None,
                     help="RRF-2.8: claim NOTE's one answer channel (child / tick / "
@@ -1670,6 +1714,13 @@ def _main(argv: list[str] | None = None) -> int:
 
     if args.pending_orders:
         print(json.dumps(reconcile_orders(), indent=1))
+        return 0
+
+    if args.answers_owed:
+        owed = answers_owed()
+        print(f"answers owed: {len(owed)}")
+        for row in owed:
+            print(f"- {row['note']}: {row['why']}")
         return 0
 
     if args.outbound_check or args.outbound_record:
