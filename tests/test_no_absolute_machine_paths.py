@@ -45,6 +45,8 @@ ALLOWLIST: dict[str, str] = {
     "scratchpad/": "dated one-off artifacts, never rewritten",
     "tests/": "fixtures: drive-path strings are the input under test",
     "ops/loop/slots.py": "byte-identical with RC by contract (DEFAULT_ROOT); never edited alone",
+    "ops/fleet_kit/fleet_lanes.py": "vendored fleet kit, byte-pinned (FLEET-COMMON item 11); v33 docstring "
+    "placeholder E:/<Tree> (E-ROOT-KIT K1), never edited locally",
 }
 
 
