@@ -965,6 +965,90 @@ def child_progress(root: Path | None = None) -> str:
         return f"progress file unreadable ({type(exc).__name__})"
 
 
+# MAIN ORDER 2026-11-29-1415 item LW-1 (W48): an ORDER row was held open to the
+# 1800 s timeout after the child's progress row already read done (the claude
+# process lingered). The runner handed to kit.spawn polls the child's progress
+# row and, once it reads status done with `updated` at or after the run start,
+# waits DONE_GRACE_S for a natural exit and then kills the child's process tree.
+# A stale done row from an earlier run never ends a new one. Rejected: shortening
+# RUN_TIMEOUT_S (a long honest run would be cut) and editing the kit's runner
+# (ops/fleet_kit is vendored byte-for-byte).
+DONE_GRACE_S = 90
+DONE_POLL_S = 5
+
+
+def _row_done_since(path: Path, since: dt.datetime) -> bool:
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        if doc.get("status") != "done":
+            return False
+        upd = dt.datetime.fromisoformat(str(doc.get("updated")))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+    if upd.tzinfo is None:
+        upd = upd.astimezone()
+    return upd >= since
+
+
+def _kill_tree(pid: int) -> None:
+    """taskkill /F /T (never Stop-Process); no console window."""
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True,
+                       timeout=30, creationflags=flags, check=False)
+
+
+def done_aware_run(inner, progress_path: Path, *, grace_s: float = DONE_GRACE_S,
+                   poll_s: float = DONE_POLL_S, kill=_kill_tree,
+                   state: dict | None = None):
+    """Wrap kit.spawn's runner: end the run once the child's progress row reads done.
+
+    The inner runner runs on a worker thread; this thread polls `progress_path`.
+    A done row (updated >= run start) gives the child `grace_s` to exit, then
+    `kill(pid)` ends its tree and the inner runner's own result is returned.
+    `state["ended_on_done"]` records that it fired. Exceptions from the inner
+    runner (TimeoutExpired included) propagate unchanged.
+    """
+    import threading
+
+    state = {} if state is None else state
+    kit = lw_headless_env.kit
+    takes_start = inner is kit._run or kit._accepts_on_start(inner)
+
+    def runner(argv, on_start=None, timeout=None, **kw):
+        since = dt.datetime.now().astimezone().replace(microsecond=0)
+        box: dict = {}
+
+        def _start(pid):
+            box["pid"] = pid
+            if on_start is not None:
+                on_start(pid)
+
+        def work():
+            try:
+                extra = {"on_start": _start} if takes_start else {}
+                box["result"] = inner(argv, timeout=timeout, **extra, **kw)
+            except BaseException as exc:  # noqa: BLE001 - re-raised on the caller thread
+                box["error"] = exc
+
+        t = threading.Thread(target=work, name="responder-child", daemon=True)
+        t.start()
+        while t.is_alive():
+            t.join(poll_s)
+            if t.is_alive() and _row_done_since(progress_path, since):
+                t.join(grace_s)
+                if t.is_alive() and box.get("pid") is not None:
+                    state["ended_on_done"] = True
+                    kill(box["pid"])
+                t.join()
+        if "error" in box:
+            raise box["error"]
+        return box.get("result")
+
+    runner.done_aware = True
+    return runner
+
+
 def spawn(note_path: Path, dry_run: bool = False, *,
           kit_seams: dict | None = None, kind: str = "inbox") -> Disposition:
     """One headless run for one note, through `kit.spawn`. Waits for it.
@@ -1001,6 +1085,11 @@ def spawn(note_path: Path, dry_run: bool = False, *,
             prompt = f"{prompt} {adoption_prompt(adoption)}"
             tail = f"{tail}; kit adoption stage {adoption.get('stage')}"
         governor = run_governor(note_path)
+        ended: dict = {}
+        seams["run"] = done_aware_run(
+            seams.get("run") or lw_headless_env.kit._run,
+            Path(lw_headless_env.FLEET_ROOT) / "ops" / "loop" / "control" / "progress"
+            / f"{CHILD_TASK}.json", state=ended)
         line = lw_headless_env.spawn(prompt,
                                      note=note_path.name,
                                      writes_code=writes_code(note_path),
@@ -1021,8 +1110,10 @@ def spawn(note_path: Path, dry_run: bool = False, *,
     if line.get("error") == "timeout":
         return _auto("spawn", f"kit.spawn run timed out after {RUN_TIMEOUT_S}s; "
                               f"{child_progress()}{tail}")
+    done_note = "; ended on child progress done" if ended.get("ended_on_done") else ""
     return _auto("spawn", f"kit.spawn run rc {line.get('rc')} model {line.get('model')} "
-                          f"effort {line.get('effort')} {line.get('duration_s')}s{tail}")
+                          f"effort {line.get('effort')} {line.get('duration_s')}s"
+                          f"{done_note}{tail}")
 
 
 # ---------------------------------------------------------------------------
