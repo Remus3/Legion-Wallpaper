@@ -63,6 +63,7 @@ JOBS = (
     JobSpec("LW-CIWatchdog", RUNTIME / "ci_watchdog" / "HALT"),
     JobSpec("LW-Wallpaper", None),
     JobSpec("LW-WeeklyHygiene", RUNTIME / "weekly_hygiene" / "HALT"),
+    JobSpec("LW-PipelineBuild", RUNTIME / "pipeline_build" / "HALT"),
 )
 
 

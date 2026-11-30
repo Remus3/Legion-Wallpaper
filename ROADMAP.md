@@ -522,10 +522,14 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   `_cleaninitial` copies session 97 kept; confirm in an attended session before `--apply`
   (deletions are a headless floor).
 
-- **LW-3-SCHED - OPEN (2026-11-29, MAIN ORDER W48 LW-3).** Give the image pipeline one
-  kind=build slice a week (lane schedule). Done when a kind=build usage row lands from it.
-  Left: registering a scheduled task is D5 in LW's responder deny set, and a build run
-  did not fit the 40-minute drive; the first slice's content (the sync step) is b037876.
+- **LW-3-SCHED - REGISTERED, AWAITING FIRST FIRE (2026-11-29, MAIN ORDER W48 LW-3).** Give
+  the image pipeline one kind=build slice a week (lane schedule). `tools/lw_build_lane.py`
+  (tests/test_lw_build_lane.py) registered `LW-PipelineBuild` (weekly Sat 03:37, hidden,
+  pythonw; kit lane `pipeline-build` + one fleet_headless spawn, kind=build, note
+  `pipeline-build-slice`, local branch only, never pushes). Read back: Ready, Next Run
+  2026-12-05 03:37. Done when a `kind: build` / `pipeline-build-slice` row lands in
+  ops/loop/control/headless_usage.jsonl; then review and land the `lane/pipeline-build-*`
+  branch in an attended session. The first slice's content (the sync step) is b037876.
 
 - **ANSWERS-OWED - OPEN (2026-11-29, W48 LW-2).** `python tools/lw_inbox_responder.py
   --answers-owed` (also printed and stamped by `lw_next_session.py --write` at /done) reads

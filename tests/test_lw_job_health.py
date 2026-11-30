@@ -241,9 +241,10 @@ def test_main_writes_job_health_json_and_takes_no_action(tmp_path, monkeypatch):
     assert sorted(p.name for p in (tmp_path / "runlog").iterdir()) == ["LW-A.jsonl"]
 
 
-def test_the_four_lw_tasks_are_registered():
+def test_the_five_lw_tasks_are_registered():
     assert {j.task for j in jh.JOBS} == {"LW-InboxResponder", "LW-CIWatchdog",
-                                         "LW-Wallpaper", "LW-WeeklyHygiene"}
+                                         "LW-Wallpaper", "LW-WeeklyHygiene",
+                                         "LW-PipelineBuild"}
 
 
 def test_under_five_gaps_uses_the_declared_floor_only(tmp_path):
