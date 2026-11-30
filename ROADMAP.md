@@ -511,6 +511,11 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
 
 ## Now
 
+- **FINAL-DEGRADED - DONE 2026-11-29 (fb50c6f f218afa; LEDGER 397/398).** Degraded final pass (deband +
+  exact 2560x1440 conform, face_repair=skipped, adjudicate-finalpass decision B) over the 66 cleaning-done slugs: 65 at
+  _finalneedauth awaiting operator approve/reject; 281-cleanup gate-fail (G1 band_delta +1.99e-06), not submitted.
+  Face/eye repair follows as FACE-BRINGUP (High priority).
+
 - **Wallpaper folder rebuilt from cleaning-done - DONE 2026-11-16 (session 97, no repo
   code change; LEDGER 383).** <account>\Pictures root: 597 images, 0 subfolders, 0 sha256 /
   0 pHash duplicates; 327 cleandone added, 431 uncleaned/held copies Recycle-Binned.
@@ -701,6 +706,25 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   LEDGER 180.
 
 ## Open items - High priority
+
+- **TODO FACE-BRINGUP (opened 2026-11-29, adjudicate-finalpass ruling, decision B; LEDGER
+  398).** The final pass ran DEGRADED (deband + conform, face_repair=skipped) on the 66
+  cleaning-done slugs. Face/eye repair is a later re-run; it does not block anything.
+  1. Provision ComfyUI portable cu128 under the LW sidecar store (from `tools/lw_paths.py`,
+     never a drive-root folder, never another tree's install). Prefer the official ComfyUI
+     portable + torch cu128 swap (Comfy-Org discussion #6643) over
+     juspky/ComfyUI-Windows-Portable-cu128 (smaller supply-chain surface). Add Impact Pack,
+     the anime YOLO face detectors (Anzhc/Anzhcs_YOLOs or adetailer anime variants) and
+     ComfyUI-FBCNN (Miosp).
+  2. Shortlist 2-3 Illustrious/NoobAI-family inpaint candidates plus Animagine XL 4.0
+     (already at tools/models/animagine-xl-4.0) in a plain-model inpaint workflow as the
+     zero-download control; run the mandated 5-image eye-repair benchmark
+     (CLEANING_INPAINT.md) and record each candidate's licence (RESTORATION_PLAN 9 re-check).
+  3. The operator picks the checkpoint from the benchmark frames (likeness, eyes,
+     register; ADR-011 precedent) and the pick goes in an ADR.
+  4. Select the slugs whose eye checks flag them, `lw_pipeline.py reopen <slug> --to final
+     --yes` (restarts from _finalinitial, never from _finaldone - no diffusion after the
+     deband and the final resample), and run the full final pass.
 
 - **TODO REPO-REVIEW-FOLLOW: MAIN 2246 known findings left to the section 8 driver (LEDGER 292, 2026-10-09).** Done in the attended session: 3.1 (UUID scrub + `tests/test_no_account_uuid.py`), 3.5 (badges, trailer wording), 3.6 (GEMINI.md kept: the gemini CLI that directs the loop (`ops/loop/loop_controller.py`) auto-loads a root GEMINI.md as its context; also cited by `docs/ORCHESTRATION_PLAN.md`), 2.2 (done.md Tier-1 preflight, no blocking `gh run watch`), 2.3 timeout 1800 / effort medium, 2.4 (nightly skip-if-green, CodeQL push `paths:`), 2.5 + 2.7 (CLAUDE.md push and one-suite-per-sha rules), section 4 rewrite + force push. FILED here, each its own slice with TDD:
   - RRF-2.1: hash-pinned pytest-xdist + pytest-timeout (120), `-n auto --dist loadfile`, `serial` mark on test_loop_concurrency / test_gpu_mutex_wiring / test_loop_lanes / test_lw_httpd for a `-n0` pass, markers slow / subprocess / git, one `--durations=25` file. DONE 2026-10-12 (LEDGER 313): `tools/lw_suite.py` pairs `-n auto --dist loadfile -m "not serial"` with `-n0 -m serial`; done_gate + ci.yml run both; -n kept out of addopts; parallel pass 54.6 s vs ~255 s serial.

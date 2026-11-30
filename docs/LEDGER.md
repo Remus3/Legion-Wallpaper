@@ -31,6 +31,53 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+398. DONE **2026-11-29 (FINAL-DEGRADED: degraded final pass over the 66 cleaning-done slugs; 65 submitted, 1 gate-fail, faces-repaired=0; docs-only).**
+   RULING (adjudicator, E:\Sidecars\LW\Scratch\adjudicate-finalpass\ruling-2026-11-29.txt, operator away, FLEET-COMMON
+   item 1): DECISION B - deband + exact 2560x1440 conform now, NO face/eye repair, face_repair recorded "skipped" per slug.
+   ALTERNATIVES: A (provision ComfyUI + an inpaint checkpoint and run face repair now) - rejected: no ADR or plan names a
+   checkpoint (UPSCALE_TOOLCHAIN 4, CLEANING_INPAINT mark it UNVERIFIED, a 5-image benchmark is mandated), ADR-011 says a
+   likeness model pick needs operator inspection, 15-25 GB of downloads plus a licence re-check, and the output is human-gated
+   at _finalneedauth either way. C (defer the whole pass) - rejected: final-pass.md 0.4 already sanctions the degraded path
+   and deferring idles 66 slugs for no integrity gain. WHY B: the skill text authorizes it with no new decision; the human gate
+   is unchanged; need for face repair is unproven on mostly official splash art. REVERSE IF: an ADR or operator note names the
+   inpaint checkpoint before B starts (then run A in full). Later face pass = `reopen <slug> --to final` from _finalinitial,
+   never from _finaldone (ROADMAP FACE-BRINGUP, 4 steps).
+   PREFLIGHT: lw_pipeline status listed 66 CLEAN_DONE slugs stamped 2026-11-16 (LEDGER 379; re-derived live, list in
+   <sidecar>\Scratch\final-degraded\slugs.txt); all 66 cleandone were already 2560x1440 RGB, so resize op = none on 66/66 (no
+   resample at all). ComfyUI absent (no listener on 8188, no install) - verdict in the run log. PIPELINE_LOG tail: no REJECT
+   notes on the targets.
+   RUN (tool fb50c6f + fix f218afa, LEDGER 397): per slug start-stage dry run then execute, lw_final_pass, save-working
+   --tool lw_final_pass, G1 + G2, annotate (gate "G1+G2", stage final), submit --actor tool:lw_final_pass. Pilot 3
+   (105-cleanup, 107-cleanup, 109-cleanup): 105/107 PASS; 109 FAILED G2 inside_max_abs 8 > 4 - a tool bug (blur support 2r
+   past the measured r window), fixed TDD in f218afa, 109 re-run -> PASS (its failed _finalworking_01 stays; submit took
+   _02). 105/107 were made at fb50c6f (wider blur) and passed every gate incl. the inside bound; left as submitted. Rest 63
+   at f218afa: 62 submitted. GATE-FAIL 1: 281-cleanup - G1 band_delta +1.99e-06 > 0 (deband mask 0.0007 pct, ~26 px; the
+   dither left a few flat-step-flat runs); not submitted, no retry, _finalworking_01 waits in 5.Final Scratch for the operator
+   (reject/re-run or accept the cleandone as-is).
+   NUMBERS (66): PASS 65 / FLAG 0 / FAIL 1; deband mask > 0 on 66; min msssim 0.999879, max lpips 0.000472, max band_delta
+   +1.99e-06 (281 only; every other <= 0), max inside change 2 levels, outside-mask max |diff| 0 on all.
+   VERIFIED by re-reading the files: 65/65 _finalneedauth.png are PNG 2560x1440, bit depth 8, colour type 2, no ancillary
+   chunks, PIL mode RGB; manifest face_repair=skipped on 66/66; PIPELINE_LOG has the SAVE_WORKING/ANNOTATE/SUBMIT lines.
+   Read-only verifier subagent: CONFIRMED all six checks independently (formats, face_repair, verdicts, log lines, no
+   _finaldone / APPROVE, 26 tests + ruff clean).
+   approve NOT run - all 65 wait at _finalneedauth for the operator. Banner: LW FINAL PASS | processed=66 faces-repaired=0
+   debanded=66 conformed=66 | submitted=65 gate-fail=1 | next: approve/reject via lw_pipeline.
+
+397. DONE **2026-11-29 (lw_final_pass: degraded stage-3 tool, deband + exact conform; fb50c6f f218afa).**
+   tools/lw_final_pass.py + tests/test_lw_final_pass.py (written first; RED = module missing, collection error; 26 passed
+   after the f218afa regression test, RED there = max diff 8). Deband: 16-bit math, mask = every channel spans <= 3 levels
+   over a radius-8 window AND within 8 px of an AUDIT_GATES 3.3 band edge (band_edge_map matches lw_g1_gate.banding_delta's
+   density, pinned by a test); smoothing = two box passes of radius 4 (support == the measured window), feathered weight
+   exactly 0 outside the mask. Export: blue-noise dither (high-pass white noise x32, rank-mapped, seed 20261129) only inside
+   the mask; outside it the input pixels exactly. DECISION (measured): 2 high-pass iterations left band_delta +0.036 on the
+   posterized test ramp, 32 give -0.0205, 64 converge to an ordered checkerboard; 32 kept so the gate band_delta <= 0 holds
+   and the dither is still noise. Conform: exact target = no resample; larger 16:9 = ONE float Lanczos per channel; smaller
+   or off-aspect = rejected, never stretched. PNG RGB 8-bit, no ancillary chunks, atomic tmp+replace. G1: DEFAULT
+   thresholds with lap floor 0.95 (no upscale here, ADR-006 analogue) and band_delta > 0 a hard FAIL (same-scale, so the
+   LEDGER 244 blindness does not apply); FR via lw_first_pass.run_fr_metrics. G2: lw_clean_pass masked_identity +
+   outside_max_abs (max 0, SSIM >= 0.995, MAD <= 1) plus inside change <= 4. Subprocesses CREATE_NO_WINDOW; never approves
+   (pinned by a test). ruff clean, py_compile ok.
+
 396. DONE **2026-11-29 (CLEAN-REST: gate-driven cleaning pass over the 19 eligible cleaning-scratch slugs; 2 submitted, 8 QA, 9 ADR-009-held; docs-only).**
    Scope: 23 slugs in images/3.Cleaning Scratch; 4 skipped per the CLEAN-REST row - caitlyn-love-confession (awaits
    operator approval, NEEDAUTH since 2026-10-04), dark-cosmic-ahri / mecha-ahri / yuumi (held for re-source from the
