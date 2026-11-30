@@ -3,6 +3,53 @@
 Closed blocks moved verbatim out of LW-NEXT-SESSION.txt so the hand-off stays under 20 KB
 (MAIN 2026-11-01-1223 item 4). A record, not a to-do list. Newest move first.
 
+## Moved 2026-11-29, from session 101's hand-off
+
+### Carried forward (sessions 87-95, closed blocks)
+
+```
+  - Session 95 /done: CI-94 closed (b89d086 ci 42551320229, c79d975 ci 43198051683 + codeql 43198051919 success); v30 ANSWER
+    re-sent 2026-11-12-1443 reached 1/1 (04:11 copy undelivered); inbox 6 triaged, marked seen 673; MAIN-NOTE-2104,
+    FLEET9-READ, KIT-IGNORE-GAP, ORIGINALS-DUPS closed; 3 Pinterest slugs GC'd --keep-backup (LEDGER 368). Docs-only.
+    Worktree reap: 0 removed, 0 kept, 0 listed (base main). The /done agent started no background work.
+  - Session 94 (inbox responder 219) /done: MAIN ORDER 2026-11-08-1200 (model/effort fit the task) digest MATCH;
+    memory feedback_model_and_effort_fit_the_task.md + MEMORY.md index line; loop executor_effort high / oracle_effort
+    medium (ops/loop/config.json); no reply (TERMINAL); LEDGER 367. Red CI on 35701f3 fixed (Linux pathsep test).
+    Suite exit 0, 4497 passed 19 skipped. Worktree reap: 0 removed, 0 kept, 0 listed (base main). No restart_trigger.txt.
+    Newest session jsonl 0.04 MB. The /done agent started no background work.
+  - Session 93 /done: operator ask intake + first pass + rotation (540da5b, LEDGER 364); 93189fe Dependabot PR 7 path B;
+    b7ce5df PY-ON-PATH + SS-MAIL (LEDGER 365); wrap LEDGER 366. Pre-flight: ruff clean, drift_guard 0 breaches, --lf via
+    suite gate 4494 passed 19 skipped. Inbox marked seen (667). Worktree reap: 0 removed, 0 kept, 0 listed (base main).
+    Newest session jsonl 1.1 MB (< 10 MB). No restart_trigger.txt on disk. The /done agent started no background work.
+    Memory dir unchanged since 2026-10-05 (index clean). CI for the /done push: pending, read gh run list at next session.
+  - Session 92 (inbox responder) /done: SS FIX 2026-11-03-1324 mechanical ack, LEDGER 363 (e3715fe); CI-91 closed at
+    session 93 (c728dc9 ci 41704024983 success).
+  - Session 91 (Maint-KitRollout) /done: FLEET-KIT v28 adopted dcec270 (LEDGER 361), ANSWER 2026-11-01-1848 HOP 2 reached 1/1.
+  - Session 90 /done: inbox triage only, LEDGER 360. lw_facts _inbox_lines sorts by display name and prints the last 10
+    (tools/lw_facts.py:893-894); UserPromptSubmit prints only what the session was not yet shown. Finished orders stay
+    unread until an explicit lw_facts mark, because the responder keeps its own seen store.
+  - Session 89 (MAIN drive-lw, headless): MAIN ORDER 2026-11-01-1223 items 1-6 closed (LEDGER 359).
+  - Session 88 (Maint-KitRollout) /done: FLEET-KIT v27 adopted a5c05fb (LEDGER 357); RESPONDER-DUP-V27 closed (LEDGER 358).
+  - Session 87 (responder 209) /done: kit v26 12fe2f6 (LEDGER 354); MAIN 2215 W44 + UI/UX batch 9308fae (LEDGER 355).
+```
+
+### Do NOT redo (sessions 86-91)
+
+```
+  session 91 - kit v28 adoption (dcec270, LEDGER 361), its ANSWER 1848 (1/1) and CI-90 - read back via MANIFEST
+  24/24 + conformance() == [], gh run list (ci + codeql success) and MAIN's inbox copy hash.
+  session 90 - the 13-note inbox triage (LEDGER 360) - read back via lw_facts 0 unread of 664.
+  session 89 - MAIN 1223 items 1-6 (2cb0faa 9861028 6cd026c b689256 ca700f8 90917b6 6a3ddc6 cc5ad1a e7421cb,
+  LEDGER 359) and its ANSWER - read back via git log on main, gh run list, inbox_pending_orders.json and moon_sync_outbox.
+  session 88 - kit v27 (a5c05fb, LEDGER 357), its ANSWER 0407 (1/1), CI-84 and RESPONDER-DUP-V27
+  (LEDGER 358) - read back via git log on main, gh run list, headless_usage.jsonl and moon_sync_outbox.
+  session 87 - kit v26 (12fe2f6, LEDGER 354), MAIN 2215 W44 batch incl. WP-PICKLOG (9308fae,
+  LEDGER 355), its ANSWER 2246 (1/1), CI-83 (41270362926 + 41270363046 success) - read back via git log on main,
+  LEDGER 354/355, logs/2026-10-31.log pick line and gh run list.
+  session 86 - MAIN 2045 suite speed (491bb85, LEDGER 348), its ANSWER (1/1), CI-82 (40266567636 +
+  40266567605 success) - read back via git log on main, LEDGER 348/349 and gh run list.
+```
+
 ## Moved 2026-11-01, from session 88's hand-off
 
 ### Carried forward (13 closed blocks)

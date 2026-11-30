@@ -21,7 +21,7 @@ Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LE
   IOPaint by hand. Never put a 64-hex digest here.
 Acceptance: CI-101 read; operator calls asked (one batched ask, generated block below); KITROLL-RACE LW fix shipped TDD or carried with a reason; every other checklist item acted on or carried with a reason.
 CHECKLIST:
-  - CI-101: Read CI on the session 101 /done push tip (gh run list --branch main); recorded at write time as pending. CI-100 closed: 5916128 ci 46250522443 + codeql 46250522574 + fleet-identity-guard 46250522457 success
+  - CI-101: Read CI on the session 101 final /done push tip (gh run list --branch main), pending at write time; first push 03770a8 ci 46348953351 + codeql 46348953327 + fleet-identity-guard 46348953361 success. CI-100 closed: 5916128 ci 46250522443 + codeql 46250522574 + fleet-identity-guard 46250522457 success
   - OPERATOR-CALLS: One batched operator ask (generated task decision.s101-operator-calls below): --allow-ladder yes/no on the 9 ADR-009-held slugs (see CLEAN-REST), E-ROOT-D4, and the approval queues (148 first-pass, 65 final, cleaning submissions). Record the answers, write ops/runtime/s101-operator-calls.ok, then act on each
   - KITROLL-RACE: REPORTED to MAIN 2026-11-29 (FIX note 2026-11-29-2042, reached 1/1, LEDGER 393); remaining: the LW-side answer-race fix, TDD in tools/lw_inbox_responder.py (roll claim vs responder tick); reopen the kit side on a MAIN reply
   - DEPENDABOT-10-11: Dependabot PRs 10 (pip group, 3 updates) and 11 (github-actions group, 2 updates) are OPEN on GitHub (seen at session 101 /done); path B only: re-apply each bump locally as an operator commit via fleet_gitlock, push, close the PR with a one-line reason (LEDGER 338)
@@ -86,29 +86,6 @@ Carried forward:
     drift_guard 0 breaches, --lf via suite gate 4685 passed 19 skipped. Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base main).
     No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since 2026-11-08. Newest session jsonl 2.1 MB
     (< 10 MB). The /done agent started no background work. CI for the /done push: pending (CI-96).
-  - Session 95 /done: CI-94 closed (b89d086 ci 42551320229, c79d975 ci 43198051683 + codeql 43198051919 success); v30 ANSWER
-    re-sent 2026-11-12-1443 reached 1/1 (04:11 copy undelivered); inbox 6 triaged, marked seen 673; MAIN-NOTE-2104,
-    FLEET9-READ, KIT-IGNORE-GAP, ORIGINALS-DUPS closed; 3 Pinterest slugs GC'd --keep-backup (LEDGER 368). Docs-only.
-    Worktree reap: 0 removed, 0 kept, 0 listed (base main). The /done agent started no background work.
-  - Session 94 (inbox responder 219) /done: MAIN ORDER 2026-11-08-1200 (model/effort fit the task) digest MATCH;
-    memory feedback_model_and_effort_fit_the_task.md + MEMORY.md index line; loop executor_effort high / oracle_effort
-    medium (ops/loop/config.json); no reply (TERMINAL); LEDGER 367. Red CI on 35701f3 fixed (Linux pathsep test).
-    Suite exit 0, 4497 passed 19 skipped. Worktree reap: 0 removed, 0 kept, 0 listed (base main). No restart_trigger.txt.
-    Newest session jsonl 0.04 MB. The /done agent started no background work.
-  - Session 93 /done: operator ask intake + first pass + rotation (540da5b, LEDGER 364); 93189fe Dependabot PR 7 path B;
-    b7ce5df PY-ON-PATH + SS-MAIL (LEDGER 365); wrap LEDGER 366. Pre-flight: ruff clean, drift_guard 0 breaches, --lf via
-    suite gate 4494 passed 19 skipped. Inbox marked seen (667). Worktree reap: 0 removed, 0 kept, 0 listed (base main).
-    Newest session jsonl 1.1 MB (< 10 MB). No restart_trigger.txt on disk. The /done agent started no background work.
-    Memory dir unchanged since 2026-10-05 (index clean). CI for the /done push: pending, read gh run list at next session.
-  - Session 92 (inbox responder) /done: SS FIX 2026-11-03-1324 mechanical ack, LEDGER 363 (e3715fe); CI-91 closed at
-    session 93 (c728dc9 ci 41704024983 success).
-  - Session 91 (Maint-KitRollout) /done: FLEET-KIT v28 adopted dcec270 (LEDGER 361), ANSWER 2026-11-01-1848 HOP 2 reached 1/1.
-  - Session 90 /done: inbox triage only, LEDGER 360. lw_facts _inbox_lines sorts by display name and prints the last 10
-    (tools/lw_facts.py:893-894); UserPromptSubmit prints only what the session was not yet shown. Finished orders stay
-    unread until an explicit lw_facts mark, because the responder keeps its own seen store.
-  - Session 89 (MAIN drive-lw, headless): MAIN ORDER 2026-11-01-1223 items 1-6 closed (LEDGER 359).
-  - Session 88 (Maint-KitRollout) /done: FLEET-KIT v27 adopted a5c05fb (LEDGER 357); RESPONDER-DUP-V27 closed (LEDGER 358).
-  - Session 87 (responder 209) /done: kit v26 12fe2f6 (LEDGER 354); MAIN 2215 W44 + UI/UX batch 9308fae (LEDGER 355).
   - Operator reported ref_181f repeat 2026-10-25 ~21:13Z; unconfirmed; PICKLOG shipped (9308fae) - ask operator for next repeat name+time and grep `pick ` in logs/.
   - Session 79 /done: INSPECT-A6B2 RETIRED (local tag archive/mig-1-v6-wip = b29005e, not pushed - public repo;
     branch deleted; LEDGER 327, c5f7068; reverse: git branch worktree-agent-a6b282fa560024205
@@ -215,18 +192,6 @@ Do NOT redo: session 101 - POPUP-FIX (872ee17), ANSWERS-OWED (275487e, --answers
   KIT-SCAN-STALE (571 baselined, pending 0), intake/first pass/rotation (540da5b, LEDGER 364) - read back via git log on
   main, gh pr view, gh run list, schtasks /Query and fleet_inbox pending (LEDGER 366).
   session 92 - the SS 1324 triage (LEDGER 363) - read back via git log on main (e3715fe) and origin/main.
-  session 91 - kit v28 adoption (dcec270, LEDGER 361), its ANSWER 1848 (1/1) and CI-90 - read back via MANIFEST
-  24/24 + conformance() == [], gh run list (ci + codeql success) and MAIN's inbox copy hash.
-  session 90 - the 13-note inbox triage (LEDGER 360) - read back via lw_facts 0 unread of 664.
-  session 89 - MAIN 1223 items 1-6 (2cb0faa 9861028 6cd026c b689256 ca700f8 90917b6 6a3ddc6 cc5ad1a e7421cb,
-  LEDGER 359) and its ANSWER - read back via git log on main, gh run list, inbox_pending_orders.json and moon_sync_outbox.
-  session 88 - kit v27 (a5c05fb, LEDGER 357), its ANSWER 0407 (1/1), CI-84 and RESPONDER-DUP-V27
-  (LEDGER 358) - read back via git log on main, gh run list, headless_usage.jsonl and moon_sync_outbox.
-  session 87 - kit v26 (12fe2f6, LEDGER 354), MAIN 2215 W44 batch incl. WP-PICKLOG (9308fae,
-  LEDGER 355), its ANSWER 2246 (1/1), CI-83 (41270362926 + 41270363046 success) - read back via git log on main,
-  LEDGER 354/355, logs/2026-10-31.log pick line and gh run list.
-  session 86 - MAIN 2045 suite speed (491bb85, LEDGER 348), its ANSWER (1/1), CI-82 (40266567636 +
-  40266567605 success) - read back via git log on main, LEDGER 348/349 and gh run list.
   session 85 /done - c32c678 status/reshuffle ~ fix (75 tests), wallpaper-repeat
   investigation (no deck bug; LEDGER 344), CI-82 for session 84 (40046816812 success) - read back via git log on
   main, LEDGER 344 and gh run list.
@@ -242,7 +207,7 @@ Do NOT redo: session 101 - POPUP-FIX (872ee17), ANSWERS-OWED (275487e, --answers
   success) - read back via LEDGER 335, git log on main and gh run list.
   session 81 - FLEET-KIT v20 adoption (792e627, LEDGER 332) and the 2243
   alert measurement (LEDGER 333, dea2767) - read back via git log on main and LEDGER 332/333.
-  Session 80 and older: docs/handoff-archive.md (moved verbatim, MAIN 2026-11-01-1223 item 4;
+  Session 80 and older, and sessions 86-95 (moved 2026-11-29): docs/handoff-archive.md (moved verbatim, MAIN 2026-11-01-1223 item 4;
   reverse if a moved entry is found still open).
 Operator asks (generated by tools/lw_ops_tasks.py from the open-task log; do not edit by hand):
   - vote.r4-ab vote/r4-ab: R4 blind A/B anime-lama vs LaMa ready but unvoted (0/19 at 2026-10-12; LEDGER 277)
