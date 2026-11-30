@@ -119,6 +119,10 @@ import lw_paths  # noqa: E402
 import lw_runlog  # noqa: E402
 import split_scan  # noqa: E402
 
+# Module constant (not a function local) so tools/lw_window_guard.py can
+# resolve it: its AST resolver follows module constants and parameter
+# defaults only, and fails closed on a local name.
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ROOT = Path(__file__).resolve().parents[1]
 INBOX = ROOT / "moon_sync_inbox"
 # LW's outbound record: every note the parent writes is copied here too.
@@ -992,10 +996,9 @@ def _row_done_since(path: Path, since: dt.datetime) -> bool:
 
 def _kill_tree(pid: int) -> None:
     """taskkill /F /T (never Stop-Process); no console window."""
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True,
-                       timeout=30, creationflags=flags, check=False)
+                       timeout=30, creationflags=_NO_WINDOW, check=False)
 
 
 def done_aware_run(inner, progress_path: Path, *, grace_s: float = DONE_GRACE_S,
