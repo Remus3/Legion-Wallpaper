@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ops" / "fleet_kit"))
+import fleet_test_guard  # noqa: E402
 import lw_inbox_responder as responder  # noqa: E402
 
 
@@ -53,7 +55,7 @@ def test_a_done_child_ends_the_run_before_the_timeout(tmp_path):
     threading.Timer(0.1, lambda: _progress(tmp_path, "done", later)).start()
     t0 = time.monotonic()
     out = run(["claude"], timeout=20)
-    assert time.monotonic() - t0 < 5
+    assert time.monotonic() - t0 < fleet_test_guard.budget(5)
     assert killed == [4242]
     assert state.get("ended_on_done") is True
     assert out.returncode == 1

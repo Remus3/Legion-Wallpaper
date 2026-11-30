@@ -46,9 +46,12 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    drift_guard 0 breaches. Binding gate: tools/done_gate.py bind (full suite via the suite gate) - counts in
    ops/runtime/done_gate.json and the /done report. Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base
    main). Memory dir unchanged since 2026-11-17. No restart_trigger.txt. CI for this push: pending (CI-101).
+   First bind RED on 6752a28 (2 failed, 4640 passed, 19 skipped): an absolute sidecar path in LEDGER 398 (now
+   <sidecar>) and a bare wall-clock bound in tests/test_responder_ends_on_child_done.py:56 (now fleet_test_guard.budget(5));
+   both from earlier session 101 commits, fixed in the follow-up commit, cited tests 47 passed, then re-bound.
 
 398. DONE **2026-11-29 (FINAL-DEGRADED: degraded final pass over the 66 cleaning-done slugs; 65 submitted, 1 gate-fail, faces-repaired=0; docs-only).**
-   RULING (adjudicator, E:\Sidecars\LW\Scratch\adjudicate-finalpass\ruling-2026-11-29.txt, operator away, FLEET-COMMON
+   RULING (adjudicator, <sidecar>\Scratch\adjudicate-finalpass\ruling-2026-11-29.txt, operator away, FLEET-COMMON
    item 1): DECISION B - deband + exact 2560x1440 conform now, NO face/eye repair, face_repair recorded "skipped" per slug.
    ALTERNATIVES: A (provision ComfyUI + an inpaint checkpoint and run face repair now) - rejected: no ADR or plan names a
    checkpoint (UPSCALE_TOOLCHAIN 4, CLEANING_INPAINT mark it UNVERIFIED, a 5-image benchmark is mandated), ADR-011 says a
