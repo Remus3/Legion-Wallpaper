@@ -273,3 +273,15 @@ def test_process_slug_skips_already_submitted(tmp_path, monkeypatch):
     monkeypatch.setattr(fp, "FINAL_SCRATCH", str(tmp_path))
     res = fp.process_slug(slug, tmp_path / "work")
     assert res["status"] == "skipped"
+
+
+def test_smoothing_support_never_reaches_past_the_range_window():
+    """Pilot regression (109-cleanup, inside_max_abs 8): a banded ramp that
+    sits 9-16 px from a bright stripe qualifies as low-gradient (its own
+    radius-R window is flat) but a blur wider than R pulled the stripe in."""
+    img = _banded()
+    img[:, 250:254] = 255  # bright stripe inside the ramp half
+    out, info = fp.process_array(img, target=SMALL)
+    assert info["mask_px"] > 0
+    diff = np.abs(out.astype(int) - img.astype(int))
+    assert diff.max() <= fp.RANGE_MAX + 1

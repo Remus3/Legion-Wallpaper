@@ -195,7 +195,12 @@ def deband16(rgb8, mask, radius=DEBAND_RADIUS):
         return v16
     w = _feather(mask, radius)
     out = v16.copy()
-    win = 2 * radius + 1
+    # Two box passes of radius r//2: support == radius, the SAME window
+    # deband_mask measured as spanning <= RANGE_MAX levels, so a smoothed
+    # value is an average of in-window pixels and moves at most RANGE_MAX.
+    # (Pilot 2026-11-29: two passes of the full radius reached 2r and pulled
+    # a bright stripe 9-16 px away into 109-cleanup - inside_max_abs 8.)
+    win = 2 * (radius // 2) + 1
     for c in range(3):
         sm = _box_mean(_box_mean(v16[..., c], win), win)  # ~gaussian
         out[..., c] = v16[..., c] + w * (sm - v16[..., c])
