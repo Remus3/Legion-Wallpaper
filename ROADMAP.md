@@ -520,12 +520,12 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   code change; LEDGER 383).** <account>\Pictures root: 597 images, 0 subfolders, 0 sha256 /
   0 pHash duplicates; 327 cleandone added, 431 uncleaned/held copies Recycle-Binned.
 
-- **WALLPAPER-SYNC - TOOL SHIPPED, APPLY OPEN (b037876, 2026-11-29, W48 LW-3).**
+- **WALLPAPER-SYNC - DONE 2026-11-29 (b037876 4b9adc2; LEDGER 394/395).**
   `tools/lw_wallpaper_sync.py` (dry run default, `--apply` acts): copies missing
   `<slug>_cleandone.png` into the Pictures root, Recycle-Bins that slug's uncleaned copies,
-  dedupes by sha256 plus pHash. Live dry run (no pHash): copy 1, recycle 236 - mostly
-  `_cleaninitial` copies session 97 kept; confirm in an attended session before `--apply`
-  (deletions are a headless floor).
+  dedupes by sha256 plus pHash; byte-equal cleaned copies are renamed, never recycled
+  (4b9adc2). Live apply run done. 18 `_cleaninitial` files remain for slugs still in
+  cleaning scratch; they sync when those slugs clean.
 
 - **LW-3-SCHED - REGISTERED, AWAITING FIRST FIRE (2026-11-29, MAIN ORDER W48 LW-3).** Give
   the image pipeline one kind=build slice a week (lane schedule). `tools/lw_build_lane.py`
@@ -536,10 +536,9 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   ops/loop/control/headless_usage.jsonl; then review and land the `lane/pipeline-build-*`
   branch in an attended session. The first slice's content (the sync step) is b037876.
 
-- **ANSWERS-OWED - OPEN (2026-11-29, W48 LW-2).** `python tools/lw_inbox_responder.py
-  --answers-owed` (also printed and stamped by `lw_next_session.py --write` at /done) reads
-  1 after the W48 ANSWER: MAIN ORDER 2026-11-08-1200 (model-and-effort feedback memory)
-  has no LW ANSWER naming it. Answer it (or record why not) to reach 0.
+- **ANSWERS-OWED - CLOSED 2026-11-29 (275487e, LEDGER 392).** `python
+  tools/lw_inbox_responder.py --answers-owed` reads 0: no-reply ORDERs (MAIN ORDER
+  2026-11-08-1200 was TERMINAL) are no longer counted as owed.
 
 - **DA logo veil from purchased clean pairs - DONE 2026-11-15 (149ce0d a2eb6c3 8aa837f
   b85fcc9 10b0f48 182758c 784e120 5c67b81; LEDGER 370-377).** Pair-derived veil matte
@@ -547,10 +546,12 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   Operator passed it: 70 slugs approved as operator in c14f1fc (LEDGER 379), incl. the
   4 alphacoders aspect holds. No manual IOPaint will be done by hand (operator).
 
-- **Final pass on the ~70 newly approved cleaning slugs - OPEN (next).** Stage 3
-  (`/final-pass`): masked face/eye repair, deband, 2560x1440 conformance, G1+G2.
+- **Final pass on the ~70 newly approved cleaning slugs - DONE degraded 2026-11-29
+  (see FINAL-DEGRADED above, LEDGER 397/398).** Face/eye repair waits on FACE-BRINGUP.
 
-- **Cleaning-scratch remainder - OPEN.** 22 slugs not processed: caitlyn-love-confession
+- **Cleaning-scratch remainder - PASS RUN 2026-11-29 (5d3ae80, LEDGER 396), OPERATOR CALLS
+  OPEN.** 2 submitted (alphacoders-663779, -706844), 8 in the QA queue, 9 gate-pass held by
+  ADR-009 awaiting an operator --allow-ladder yes/no, 4 held. Earlier note: 22 slugs not processed: caitlyn-love-confession
   (operator approval only); dark-cosmic-ahri / mecha-ahri / yuumi re-source from the
   operator's purchased clean copies at <console-drops>; 15 unwatermarked slugs; the 4
   alphacoders now in cleaning.

@@ -31,6 +31,22 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+399. DONE **2026-11-29 (Session 101 /done: wrap of the W48 ORDER, popup fix, wallpaper sync, LW-3 schedule, degraded final pass, cleaning pass; docs-only).**
+   Session 101 commits pushed in ONE /done push (the session-100 tip had never been pushed): 8a08d11 1b9500c 486eed8
+   b037876 f6be583 872ee17 275487e dc6279d 263ab53 a63a276 4b9adc2 5d3ae80 fb50c6f f218afa 00b7397 plus this wrap.
+   CI-100 closed: last pushed tip 5916128 read green (ci 46250522443, codeql 46250522574, fleet-identity-guard
+   46250522457 success, read back via gh run list). Rows closed: POPUP-FIX 872ee17; ANSWERS-OWED 275487e
+   (--answers-owed reads 0 at write time, LEDGER 392); WALLPAPER-SYNC 4b9adc2 (LEDGER 394/395; 18 _cleaninitial
+   files wait on slugs still in cleaning scratch); KIT-LINE (hand-off KIT line stamped v33 from MANIFEST.json by
+   486eed8). Rows advanced, still open: KITROLL-RACE kit side reported (LEDGER 393), LW-side fix open; LW-3-SCHED
+   registered a63a276, first fire Sat 2026-12-05 03:37; FINAL-PASS degraded (LEDGER 397/398, 65 at _finalneedauth,
+   281-cleanup G1 fail); CLEAN-REST pass (LEDGER 396); FACE-BRINGUP opened. Inbox: 4 session-start notes handled,
+   marked seen (0 unread of 687). New: Dependabot PRs 10 and 11 OPEN on GitHub (carried as DEPENDABOT-10-11, path B).
+   ROADMAP rows synced (WALLPAPER-SYNC, ANSWERS-OWED, final pass, cleaning remainder). Pre-flight: ruff clean,
+   drift_guard 0 breaches. Binding gate: tools/done_gate.py bind (full suite via the suite gate) - counts in
+   ops/runtime/done_gate.json and the /done report. Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base
+   main). Memory dir unchanged since 2026-11-17. No restart_trigger.txt. CI for this push: pending (CI-101).
+
 398. DONE **2026-11-29 (FINAL-DEGRADED: degraded final pass over the 66 cleaning-done slugs; 65 submitted, 1 gate-fail, faces-repaired=0; docs-only).**
    RULING (adjudicator, E:\Sidecars\LW\Scratch\adjudicate-finalpass\ruling-2026-11-29.txt, operator away, FLEET-COMMON
    item 1): DECISION B - deband + exact 2560x1440 conform now, NO face/eye repair, face_repair recorded "skipped" per slug.
@@ -322,237 +338,4 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    70-slug approval (LEDGER 379); kit v31 (323641d, LEDGER 378). Open: KITROLL-RACE - the v31 04:00 auto-roll starved
    31 min for suite memory admission and KITROLL-RESPONDER-RACE recurred; report to MAIN within the outbound cap.
    Next: CI-96, FINAL-PASS on the ~70 approved slugs, CLEAN-REST (22 cleaning-scratch slugs).
-
-379. DONE **2026-11-15 (veil-finalize: operator order - 55 PICKS + 7 ladder + 4 manual veil slugs + 4 alphacoders holds approved as operator; docs-only).**
-   OPERATOR ORDER (attended session 2026-11-15), verbatim: "they pass; process the rest; operator is not going to hand
-   iopaint any; the 4 alpha coders aspects holds good. ... ladder allow". INTERPRETATION recorded: (1) the PICKS.md pick
-   is the operator's choice on all 55 DA-veil slugs (pass 5 on 50; pass 4 on 284f, 286f, ahri-khanzaaiart, yunara,
-   bayonetta-dm7iirw), incl. the 12 faint-residue slugs - no manual IOPaint will happen; (2) LADDER GRANT (operator,
-   2026-11-15): --allow-ladder for the 7 ADR-009-refused veil slugs aidraw-2662100118, prestige-coven-xayah,
-   syndra-coven, viego-the-king, aatrox (batches 1-2, LEDGER 371/372) and the-ruined-king-viego, fury-tempest-sona
-   (batch 3, LEDGER 373); (3) the rest of the veil manual queue goes through the best automated method, never IOPaint;
-   (4) the 4 alphacoders aspect holds take the crop the hold proposed.
-   PICKS (55): PICKS.md commands verbatim (reject + submit --actor operator; PASS4 = save-working --from the pass-4
-   working first), then approve --actor operator. Per slug read back: needauth sha256 == the picked working, cleandone
-   sha256 == the picked working, last transition APPROVE_CLEAN actor=operator: 55 / 55.
-   PASS 5 on 11 more (7 ladder + fantasy-design, 285f, ashe, 281-cleanup; scratch driver = the pass-5 driver, from each
-   _cleaninitial, lw-clean venv, 4 workers): G2 outside 0 and the pass-5 mismatch rule (outside LaMa mask OR edge
-   support) 0 px on 11 / 11; gate pass 9; resid fail 2 after the kappa-free retry (281-cleanup -0.027, fantasy-design
-   -0.0255, mild over-removal) - viewed before | after on the ROI: veil and credit line gone, art intact, taken as the best
-   automated outcome per the order. save-working --tool iopaint (--allow-ladder on the 7 granted) + submit + approve
-   as operator; cand == needauth == cleandone sha256 11 / 11, actor=operator 11 / 11. ADJUDICATED: fantasy-design was
-   refused by ADR-009 (prior engine clean-scan; not on the named 7) - --allow-ladder applied under order item 3 (process
-   the rest, best automated method); alternative was leaving it in a manual queue the operator said will never be worked.
-   Reverse if: the operator rejects that reading. ALPHACODERS (1109171, 1125535, 663779, 706844): lw_first_pass --batch
-   --crop-overrides with the hold's own crop_box as offsets (top 78, top 109, left 245, top 60; dry run boxes matched),
-   G1 pass 3 / flag 1 (1125535 cambi_delta 2.04 > 2), approve --actor operator (firstdone sha256 == needauth 4 / 4), then
-   start-stage -> 3.Cleaning Scratch (cleaning pass not yet run on them); no Pictures _firstneedauth copy existed.
-   NOT PROCESSED (not DA-veil or the method does not obviously apply; reported, not approved): caitlyn-love-confession
-   (clean NEEDAUTH w0, operator-only original), purchased-pair slugs dark-cosmic-ahri, mecha-ahri, yuumi-dmax7wo (a clean
-   purchased frame exists - re-source is the better path), and 15 veil-free EDITING w0 slugs (106/219-cleanup,
-   akali-godly-deer, brair, dfz5w2g, dfzlox4, dfzypoo, dfzypou, dfzypp1, dgk8f8n, dragon-slayer-pantheon, image3,
-   karthasbasefinal, kayle-new-splash, spirit-blossom-ahri). Next stage for the approved slugs: final pass (5.Final
-   Scratch), not run for any slug yet - left as is.
-   VERIFY: scan anomalies 1 -> 0 (SCRATCH_RESIDUE 259f: 4 operator hand-capture PNGs kept by GC; moved hash-verified to
-   images/_operator_captures/259f/, gitignored); lw_pipeline verify ok (754 images). Hash audit of 1/2/3/4/5 stage
-   folders before vs after: every pre-run image file still present by sha256 except 197 working/needauth files of the
-   66 approved clean slugs (GC by design; candidates remain under ops/runtime/clean/<slug>/), 70 manifests updated, 0
-   unexpected. Counts after: CLEAN_DONE 503 -> 569, clean NEEDAUTH 56 -> 1, clean EDITING 29 -> 22 (+4 alphacoders),
-   first NEEDAUTH 148, first EDITING 7 -> 3. No code changed; no suite run (docs-only).
-
-378. DONE **2026-11-15 (attended fleet-items run: FLEET-KIT v31 adopted, ANSWER, KIT-PUBLIC-GIT / PUBPATH-D1 / WATCH-SWAP checked, GALLERYDL-CONFIG restored, stale done-ritual row recycled).**
-   MAIN ORDER 2026-11-14-0936 v31: inbox copy verify_main True (sha256 1296ada9...); bundle_verified True (KIT-COMMIT 8929738).
-   tools/lw_kit_adopt.py adopt: ok, 25/25 sha256 equal section 1, conformance() == [], KIT_VERSION pins 30 -> 31 (4 files).
-   /done command gains `fleet_done.py archive --auto` before the hand-off commit (archive skipped at 20521 B). MF-4: every
-   agent file pins. The 04:00 Maint-KitRollout attempt failed (gate memory admission 31 min, no suite) and its ANSWER was
-   refused by the sender (answer channel owned by the responder child - KITROLL-RESPONDER-RACE again). Gated suite this run
-   (logs/kit-v31-suite-2.log): parallel 4502 passed 19 skipped + serial 183 passed 1 skipped, rc 0. ANSWER re-sent by hand.
-   KIT-PUBLIC-GIT: v31 ships no public verify_kit_commit helper (grep of ops/fleet_kit: none) - stays on _git, carried.
-   PUBPATH-D1: no MAIN note since LEDGER 324 changes the no-rewrite ruling (1223 W44: "No history rewrite") - HELD.
-   WATCH-SWAP: tests/test_fleet_watch_swap_tripwire.py 3 passed (kit fleet_watch has no prune) - no swap.
-   GALLERYDL-CONFIG: %APPDATA%/gallery-dl/config.json was absent; rebuilt from the gitignored API-Key-DeviantArt.txt
-   (client-id/secret + original=false intermediary=true quality=100; no refresh-token, as before). Read back:
-   lw_recover_campaign._assemble_config() sees deviantart; `gallery-dl -j` minted a public token and returned metadata.
-   No operator ask needed. ops/loop/control/progress/done-ritual.json (untracked, silent since 2026-10-31, no reference)
-   moved to the Recycle Bin (VisualBasic FileSystem.DeleteFile SendToRecycleBin).
-
-377. DONE **2026-11-15 (veil-pass5: taller/wider credit box, membrane seam fix of every LaMa fill, contour profile subtraction, ring-hue metric; pass 5 as the next working on all 55 DA-veil slugs).**
-   ORDER (operator review of pass 4): credit bottom-edge smudge (meramora, anime-poster-of-soraka, seraphine-by-pebano1),
-   inkshadow top-left shadow + ghost lines, 122 ghosting (122_logo_1x.png frame 3 = the pass-4 column: faint outline
-   lines on flat skin), hue step where the veil edge sits on background. ROOT CAUSES (measured): (1) credit font is not
-   one size - the big font (A, meramora) reaches 63 px + ~3 px drop shadow under the logo foot (0.143 lh) where pass 4's
-   box ended at 64 px, and its "(c)" sits ~0.72 lh from the centre where pass 4's reach was the seed's fixed 0.70; LaMa
-   extended the cut glyphs (bottom smear, soraka's grey disc). (2)+(3) LaMa's ring fill comes back with a level /
-   colour step at its seams - a GREEN deficit of 1-2 levels on the truth pairs (C ring a*/b* bias +0.79 / -0.67) the
-   pre-pass does not have - plus a thin coherent edge profile; on 122 the lines sit at the ring seams (-4.75 / +3.5 px).
-   NOT JPEG chroma blur (input chroma ratio steps within 2 px on A/B/C). FIX: tools/lw_veil_pass5.py (CREDIT_ROWS
-   0.050-0.160, CREDIT_HALF floor 0.78; membrane_fill: harmonic correction from the capped, art-edge down-weighted
-   boundary step; contour_profile_fix: per 32 px cell quadratic art + tent profile -5..+5 px, Tukey IRLS, 3x3 coherence
-   median, cap 3 levels; seam_fix), lw_veil_credit.locate_credit(rows=, half=, seed_rows=) (defaults = pass 4; the
-   reach is read in the text rows only - reading it in the taller box widened C to 1.05 lh, caught), clean_slug(pass5=True)
-   / --pass5. METRIC tools/lw_veil_hue.py ring_hue_step (independent, output + coverage only): Spearman 0.986 / 0.994 /
-   0.901 vs true ring chroma error on 18 injected tints per pair; veil-free floor p95 2.35 -> HUE_GATE 2.4 (reported).
-   TRUTH full lane, pass 4 -> pass 5 (C held out; A/B LOO): edge +-3 ref px C 31.78 -> 32.07, A 26.96 -> 27.19, B
-   30.91 -> 31.07 dB; ring deltaE C 3.04 -> 2.60; logo unchanged (36.19 -> 36.17); credit band PSNR lower (C 29.26 ->
-   26.84: LaMa fills a larger box, no text on any). Rejected with numbers: wide profile (C 30.09), octant profile vs
-   linear trend (C 29.59), local halo-gain refit, interior boundary harmonization (C logo 35.67), per-frame text
-   detector (~15 / 55 misses). RUN 55 / 55 from source (6 workers): G2 outside 0, change_ssim max 0.871, resid
-   -0.018..+0.013, gate pass 55 (pre-pass mismatch rule now outside LaMa mask OR edge support: 0 on 55); ghost lower on
-   55 / 55 (median 0.53 -> 0.34), ring hue lower on 52 (median 0.97 -> 0.49), shading median 1.58 -> 1.33. VISUAL all
-   55 at 3x: clean 38, faint border residue 12 (incl. 122 fainter, inkshadow top-left unchanged), worse than pass 4 5
-   (credit box LaMa invention: 284f, 286f, ahri-khanzaaiart, yunara, bayonetta-dm7iirw), credit smudge 0; meramora /
-   soraka / seraphine-by-pebano1 credit fixed. Saved as the next _cleanworking (dry then real, 55 rc 0); 246
-   pre-existing scratch files byte-identical, 55 new = candidates, scan anomalies 0, nothing approved, never
-   --allow-ladder. PICKS.md: PASS5 on 50, PASS4 on the 5 regressions. Tests tests/test_lw_veil_pass5.py (12,
-   mutation-proven: 5 mutants). Doc docs/_archive/2026-11/VEIL_PASS5_2026-11-15.md.
-   SUITE (fleet_suite_gate --exclusive, tools/lw_suite.py -q): parallel 4502 passed 19 skipped, serial 183 passed 1
-   skipped, rc 0.
-   OPEN: faint border lines on 12 (manual IOPaint); credit box could shrink on small-font lines with a reliable detector.
-
-376. DONE **2026-11-15 (veil-pass4: static alpha field + shading metric + whole credit-line box; pass 4 as the next working on all 55 DA-veil slugs incl. 224f / bamboo-gal / 262f).**
-   ORDER (operator, after pass 3): "still some off color on the veil - and the signature line needs work ... still
-   after edit shading and inconsistency remaining"; follow-up: include 224f / bamboo-gal / 262f. ROOT CAUSES (purchased
-   pairs at 2560, clean frame known, C held out): (1)+(2) ONE cause - the fill alpha is not a scalar: it falls top->foot
-   (grid plane slope -0.033..-0.040 on A/B/C, field corr A-C 0.976, C rms vs A+B field 0.0033) and the per-frame fit
-   reads it 4-11 pct low (kappa 1.040 / 1.111 / 1.084); a scalar inversion leaves top under / foot over and an e (W - J)
-   tint on chromatic art. NOT chromatic (per-channel alpha within 1 pct; gains measured worse), NOT gamma (linear-light
-   model rms 5.0 vs sRGB 3.5 on C, tone-dependent), no tone curve needed. (3) credit line = white fill alpha ~0.14-0.15
-   + dark rim, FIXED row 0.06-0.13 logo heights under the logo, CENTRED; pass 3's seed+completion missed end glyphs and
-   whole words. FIX (lw_clean_overlay PASS-4 block, lw_clean_iopaint --pass4, defaults = pass 3 byte for byte):
-   pair_true_alpha_sums (builder) / build/save/load_pair_alpha_field / render_pair_ratio / pair_alpha_field_crop,
-   remove_pair_edge + pair_ring_envelope(alpha_field=); tools/lw_veil_alpha_field.py builds
-   ops/runtime/clean/da_veil_pair_alpha_field.npz (gitignored) from A+B ONLY (kappa mean 1.0758); tools/lw_veil_credit.py
-   (row from the logo, half-width = the lane's own detection's farthest reach, mirrored, +0.12 lh; the whole box to
-   LaMa). Rejected with numbers: per-glyph analytic de-blend (outline stays visible), glyph-support mask (fragments).
-   METRIC tools/lw_veil_shading.py (independent; Lab plane+step across the contour per logo third): Spearman 0.91 / 0.96
-   / 0.86 vs true LF deltaE on 15 injected candidates per pair; veil-free floor p95 3.17 -> SHADING_GATE 3.2 (reported).
-   TRUTH C held out, full lane: logo 35.41 -> 36.19 dB, deltaE 1.86 -> 1.70 (floor 1.65), shading 1.43 -> 1.06, ghost
-   0.33 -> 0.37; pre-pass LF error 1.83 -> 0.54. A not improved (lowest kappa). RUN 55 / 55 (5 workers): gates pass 55
-   (5 via a kappa-free retry after a negative resid fail), outside_max_abs 0, ghost max 1.86; credit removed 55 / 55;
-   border classes clean 34 / faint 20 / worse 1 (258-cleanup outline); saved as the next _cleanworking (dry run then
-   real), 191 pre-existing scratch files byte-identical, 55 new = candidates, scan anomalies 0, NEEDAUTH kept, nothing
-   approved, never --allow-ladder. PICKS.md: PASS4 on all 55 (+ manual IOPaint note on 258-cleanup, 224f, bamboo-gal,
-   262f). Tests tests/test_lw_veil_pass4.py (12, mutation-proven). Doc docs/_archive/2026-11/VEIL_PASS4_2026-11-15.md.
-   SUITE (fleet_suite_gate --exclusive, tools/lw_suite.py -q): parallel 4489 passed 19 skipped 1 failed
-   (test_every_cited_docs_path_resolves: the new doc was not yet tracked) -> staged, that file re-run 3 passed;
-   serial 183 passed 1 skipped.
-   OPEN: local faint border lines (20 + 258-cleanup) - manual IOPaint or a local-patch lane; resid gate shares the
-   edge-read bias (-0.01 on C).
-
-375. DONE **2026-11-15 (veil-pass3: static edge correction + fine scale + bounded LaMa ring; pass 3 as the next working on 25 of the 26 non-clean DA-veil slugs).**
-   ORDER (operator): one more pass for the border ghosting/artifacts, KEEP the NEEDAUTHs. ROOT CAUSES (measured on the
-   purchased pairs at 2560, clean frame known): (1) TIP DOT = model fill ~0.7 px too far into the bay end (error -11..-16
-   levels at sd +0.4..+1.7 px) -> dark px at the ring's inner edge, grown by LaMa; the true local edge offset is ~85 pct
-   STATIC along the contour (LOO corr 0.86/0.87/0.90, p10/p90 -0.6/+0.8 ref px) and the per-frame field tracks it only at
-   corr 0.66-0.79 - also the faint per-side line; (2) SCALE never refined (search steps 0.04): blood-moon at 1.08 vs a
-   score peak at 1.065 (390 -> 495), fit dy/d0 at bounds; truth pairs peak at ~1.005; (3) BLOTCHES = LaMa in the 5 px ring
-   along a shallow art edge smears colour tens of levels off the right pre-pass. FIX (lw_clean_overlay PASS-3 block,
-   lw_clean_iopaint --pass3, default off = pass 2 byte for byte): static field (pair_true_edge_offsets builder-only,
-   build/save/load_pair_edge_corr, render_pair_grid, pair_signed_distance(edge_corr=)), refine_pair_scale, ring fill
-   clamped to pair_ring_envelope (edge +-0.75 px, halo +-50 pct, never narrower than pre-pass +-16 levels: tol 0 put
-   261f's removed line back). tools/lw_veil_edge_corr.py builds ops/runtime/clean/da_veil_pair_edge_corr.npz (gitignored)
-   from A+B ONLY (C held out). Found live: clean_slug shadowed `region` with the clamp map -> json.dumps crash; renamed.
-   TRUTH full lane edge dB p2 -> p3: A 23.38 -> 26.93, B 29.94 -> 30.98, held-out C 29.19 -> 31.94, C1920 28.98 -> 31.60;
-   C ghost 0.64 -> 0.38; costs: C logo -0.20 / C1920 -0.12 dB, A ghost 0.51 -> 0.63. PASS 3 (26): G2 outside 0 px 26/26,
-   gate 25 pass (262f resid -0.028 not saved); visual vs pass 2: clean 7, faint line 15, still ghost 3 (224f, bamboo-gal,
-   262f), worse in a patch 1 (261f); zero residue still NOT met on 19. No-save sample of 5 clean slugs: never worse (245f
-   tip dot gone). STORAGE: save-working -> _cleanworking_02 x24 + blood-moon _01; 166 pre-existing scratch files sha256
-   identical; scan anomalies 0; nothing approved, never --allow-ladder. Picks (gitignored)
-   images/_veil_pairs/2026-11-15/PICKS.md: pass3 21, pass2 32, NEEDAUTH 2. TDD: tests/test_lw_veil_pass3.py (14; RED on
-   the missing API first), mutation-proven (start-scale refine, zero field, no-op clamp, field not added, region shadow).
-   Details: docs/_archive/2026-11/VEIL_PASS3_2026-11-15.md.
-
-374. DONE **2026-11-15 (veil-pass2: border ghost root cause, edge-ghost metric, per-frame edge-profile fit; pass 2 as an ADDITIONAL candidate on 55 slugs; submit skips rejected workings).**
-   ORDER (operator): one more pass on the DA-veil NEEDAUTHs for border ghosting / artifacts, KEEP the NEEDAUTHs.
-   ROOT CAUSE (measured): purchased pairs A/B/C pushed through the real first-pass chain (veiled and clean preview ->
-   IllustrationJaNai V3 + USM -> 2560) give lane-resolution truth. The veil edge there is ~1 px wide vs the matte's ~3 px
-   ramp, 0.5-1 px OUTSIDE the matte contour, ~0.3-0.4 px off vertically, wobbles +-1 px per edge segment; the dark halo
-   reaches ~20 px (black alpha 0.03-0.06 at 4-8 px) and was never inverted. Lane pre-pass residual +0.04-0.05 alpha on
-   the edge, +0.01-0.02 just inside the ring, dark band outside it. Visual on the 55 current candidates: faint outline
-   lines 55, dark blotch/dot at the left-arm tip 31, strong dark edge line 22.
-   METRIC tools/lw_veil_ghost.py edge_ghost (per edge octant x side bin, smooth-art weighted MEDIAN of the high-pass,
-   line_rms): injected errors on the truth pairs (shift/offset/halo/blur, 23 per pair) Spearman 0.92/0.98/0.95; veil-free
-   floor (30 frames) median 0.19 p95 2.00 -> GHOST_LINE_GATE 2.0; halo statistic info only (floor p95 4.3); never calls a fit.
-   FIX lw_clean_overlay PASS-2 EDGE PROFILE: sub-pixel signed distance, fit_pair_edge (dy, dx, d0, sigma, halo k/t;
-   planar-art windows, robust log loss; a start-point "smoother half" found dy -0.03 for a true -0.4 and was replaced),
-   pair_edge_offsets (per-pixel offset along the contour), remove_pair_edge (fill AND halo), ring from the fitted edge.
-   overlay_prepass/clean_slug edge_fit=False default (byte-identical), --edge-fit. Truth pre-pass edge dB A 25.55->26.29,
-   B 28.00->29.94, C 28.74->32.21; held-out C full lane at preview logo 34.34->34.78, edge 28.86->29.64, far unchanged.
-   PASS 2 (55 = 54 NEEDAUTH + 225f): G2 outside 0 px 55/55; resid median +0.0007; ghost median 1.50 -> 0.54 (over gate
-   15 -> 1); gate pass 53 (fail 262f resid -0.025, blood-moon ghost 2.12). Visual: 29 clean, 13 better but faint line,
-   8 new LaMa ring blotch, 4 same/still ghost, 1 worse (blood-moon). STORAGE: save-working writes the next working beside
-   a waiting needauth (lw_pipeline.py:1433; scan keeps NEEDAUTH, :467): 52 NEEDAUTH slugs carry _cleanworking_01 = pass 2,
-   all 54 needauth files byte-identical after (sha256), scan anomalies 0; 225f saved + submitted. TRAP CLOSED: reject puts
-   the needauth at max+1 ABOVE the pass-2 working; cmd_submit now skips REJECTed shas and refuses if all are rejected.
-   Operator: approve keeps current; reject + submit takes pass 2. Nothing approved, never --allow-ladder.
-   TDD: test_lw_veil_edge_profile.py (11, RED on missing API first), test_lw_veil_ghost.py (7), 2 submit cases in
-   test_lw_pipeline_moves.py (RED first). OPEN: left-arm-tip dark dot (LaMa grows 2-3 dark pre-pass px at the ring's
-   inner boundary), LaMa ring blotches at the right arm's bottom edge, faint top-edge line on ~13.
-   Details: docs/_archive/2026-11/VEIL_PASS2_2026-11-15.md.
-
-373. DONE **2026-11-15 (veil-gate: batch gate residual estimator replaced - colour matched filter on the pre-pass; batch 3 over 22 slugs).**
-   DECISION (order, recorded): the gate must not grade the fitter with itself and must track ground truth on A/B/C.
-   lw_clean_overlay.pair_residual_alpha: box high-pass (12 ref px) of the frame and of the veil signature
-   r[(W - J)cov - J halo] (halo divided out at alpha_used), smooth-art weights 1/(art energy + 16), one r shared by
-   R/G/B; never calls fit_pair_alpha / pair_veil_alpha_hat / _strips. pair_gate_frame: graded on the ALGEBRAIC pre-pass
-   rebuilt from <slug>_iopaint_before.png, candidate-vs-pre-pass mismatch outside the LaMa mask must be 0 (post-LaMa
-   read rejected: A -0.017, slope 0.74-0.87). A/B/C known errors (0, +-0.01, +-0.02, +-0.04; 21 candidates): new |err|
-   median 0.0047 max 0.0069 (A -0.006, B +0.005, C +0.000 offsets; +-0.005 met on C only, missed by 0.002 on A/B);
-   old step median 0.026 max 0.044 (A -0.026, B -0.009, C -0.043). 30 real arts x synthetic veil (300): new median
-   0.0035 p95 0.019 max 0.027; old median 0.0125 p95 0.078. Threshold kept 0.02 = p95 of the new noise floor on 30
-   veil-free / cleandone frames (16 veil-free max 0.0195). Batch 3 (15 batch-2 manual + 4 registration + 3 search-found;
-   0 NEEDAUTH skipped): G2 outside 0 px 22/22 (281-cleanup no_op), gate 17 -> 15 NEEDAUTH, 2 ADR-009 refused
-   (the-ruined-king-viego, fury-tempest-sona); manual 5 (225f -0.040, fantasy-design -0.026, 285f -0.025, ashe -0.023,
-   281-cleanup). 225f caught. Nothing approved. tests/test_lw_veil_resid_gate.py (55). Details:
-   docs/_archive/2026-11/VEIL_RESID_GATE_2026-11-15.md.
-
-372. DONE **2026-11-15 (veil-alpha: per-frame amplitude + sub-pixel / own registration for the DA logo pair matte; batch 2 over 24 slugs).**
-   lw_clean_overlay: fit_pair_alpha (zero-step fit, fill + PAIR_HALO halo model, strips 2-6 ref px both sides, smoother
-   half of 15 ref px windows, bisection in PAIR_FIT_BOUNDS 0.03-0.30, clamped fit flagged), refine_pair_shift (integer
-   grad-correlation grid + parabola), search_pair_registration (scale about frame centre x shift, 1/4 res);
-   lw_clean_iopaint.overlay_prepass(pair_fit=True) + pair_registration (search wins at 1.25x template score; LaMa ring
-   kept on the template registration); pair_fit=False = a2eb6c3 path byte for byte. Pairs A/B/C fit - oracle (W 245.1)
-   +0.0039 / -0.0005 / -0.0035 (W255-equivalent vs cited 0.1435/0.1396/0.1406: +0.0006 / +0.0007 / -0.0043). Held-out C
-   pre-pass 35.19 / 30.46 dB logo / edge (fixed 34.65 / 29.37); full lane 34.34 / 28.86 (fixed 34.38 / 28.89, within
-   0.05 dB). The batch-1 step estimator is art-biased (-0.01..-0.04 on the purchased 2560 frames; fit -0.004). Batch 2
-   (22 manual + 2 ladder slugs): G2 24/24 outside 0, gate 9 pass -> 6 NEEDAUTH, 3 ADR-009 refused; 15 manual; fits
-   0.121-0.187 (median 0.154). 11 NEEDAUTH slugs with |resid| > 0.01 skipped (no clean re-submit). Registration
-   "failures": 110-cleanup/122 were amplitude (1.12x zoom registered right); bamboo-gal (template dragged dx +30) and
-   fantasy-design (1.2x zoom missed) fixed by own registration; 3 missed family members found (281-cleanup,
-   258-cleanup, fury-tempest-sona). Nothing approved. tests/test_lw_veil_alpha_fit.py (29). Details:
-   docs/_archive/2026-11/VEIL_ALPHA_FIT_2026-11-15.md.
-
-371. DONE **2026-11-15 (veil-batch: pair-matte overlay lane over the DA logo-veil family in 3.Cleaning Scratch; docs-only).**
-   Family by the lane's own presence gate (pair_veil_alpha_hat >= 0.05): 66 of 85 frames (0.088-0.223 vs -0.050..+0.034,
-   no frame between); 3 purchased excluded, 63 run. Dry-run all, then clean_slug(overlay=True): 63 cleaned, G2 vs the
-   original input 63/63 pass with 0 px changed outside pair coverage + LaMa mask. Batch gate (G2 + registration +
-   |residual alpha| <= 0.02, the p75 of the estimator on veil-free frames): 37 pass -> 33 save-working + submit (NEEDAUTH,
-   nothing approved), 4 refused by ADR-009 (prior engine; left for an operator --allow-ladder); 26 -> manual IOPaint queue
-   (annotate --tool qa), 4 of them registration failures (110-cleanup, 122, bamboo-gal, fantasy-design). Finding: residual
-   = frame veil step - 0.151 (median dev 0.002) -> the fixed pair alpha is the limit on upscaled firstdones; per-frame alpha
-   is the next slice. Table + method: docs/_archive/2026-11/VEIL_BATCH_2026-11-15.md; crops + contact sheets gitignored
-   under images/_veil_pairs/2026-11-15/batch/.
-
-370. DONE **2026-11-15 (veil-wire: DA logo pair matte wired as the preferred veil path + LaMa edge ring; inpaint_lama mod-8 padding root cause; commit in this entry's commit).**
-   Premise VERIFIED from docs/_archive/2026-11/VEIL_PAIR_RESULT_2026-11-15.md (149ce0d). Shipped: lw_clean_overlay
-   save/load/register_pair_matte, pair_veil_alpha_hat/present, pair_edge_ring, remove_overlay(pair=); lw_clean_iopaint
-   overlay_prepass(pair=, return_ring=) + clean_slug --overlay wiring (ring OR-ed after completion; collection seed
-   dropped inside the logo box + PAIR_SEED_GUARD 12 ref px; credit line keeps its seed); tools/lw_veil_pair_matte.py
-   builder. Asset ops/runtime/clean/da_veil_pair_matte.npz is GITIGNORED (third-party watermark derivative; numbers
-   only: alpha 0.1511, W 245.1, 393x294 window shape), regenerated from pairs A+B by the builder. pair=None is the old
-   path byte for byte. CORRECTED on the way: (1) a global strip-mean presence check read -0.03 on veiled C -> local
-   median step (veiled A/B/C 0.123/0.142/0.112, clean -0.021/-0.013/-0.073, gate 0.05); (2) collection strokes in the
-   algebra cost C 1.3 dB near the logo -> dropped when the pair is active; (3) ROOT CAUSE lw_clean_pass.inpaint_lama
-   RESIZED simple-lama's mod-8-padded output, stretching every fill by up to 7 px on non-mod-8 ROIs -> crop; this made
-   a 1-2 px ring cost 6 dB; earlier LaMa-lane numbers predate the fix. Held-out C (edge PSNR / edge hp-RMS / logo PSNR /
-   residual alpha): input 24.71/5.00/21.59/0.151; old lane 21.76/8.70/23.36/0.039; new de-veil 29.37/5.09/34.65/0.0015;
-   new full lane (ring 1/3) 28.89/5.74/34.38/0.0014; 0 changed px in the far region from pair+ring. Zero residue NOT
-   reached: faint 1 px outline traces remain at 2x (operator crop images/_veil_pairs/2026-11-15/C_pairwire_logo_crop_*.png).
-   TDD: tests/test_lw_veil_pair_matte.py (28) RED first (module missing), then green; mod8 test RED (270x401, 301x400)
-   then green. Suite via fleet_suite_gate: parallel 4360 passed 19 skipped + serial 183 passed 1 skipped, rc 0 (first
-   run RED only on test_docs_root_layout: the 149ce0d doc sat in docs/ root -> moved to docs/_archive/2026-11/).
-   FUTURE: residual outline (step-based sub-pixel pair registration or halo term), grade on 2560 firstdones, re-run
-   pre-fix LaMa-lane measurements, lw_clean_overlay_schedule still calls overlay_prepass without the pair.
-   OPERATOR VERDICT 2026-11-15: PASS on images/_veil_pairs/2026-11-15/C_pairwire_logo_crop_input_prepass_lama_clean_2x.png
-   (held-out C dmax7wo, full new lane; a2eb6c3), recorded in VEIL_PAIR_RESULT_2026-11-15.md "Operator verdict".
 

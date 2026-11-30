@@ -79,6 +79,13 @@ The live queue is now the channel, not the gates. In priority order:
 
 ---
 
+## PREVIOUS SESSION (2026-11-29, session 101) - W48 ORDER, wallpaper sync, degraded final pass (LEDGER 391-399)
+
+Commits 8a08d11..00b7397 (15) pushed in one /done push with the wrap. Closed: CI-100, POPUP-FIX 872ee17, ANSWERS-OWED
+275487e, WALLPAPER-SYNC 4b9adc2, KIT-LINE. Open: KITROLL-RACE LW-side fix, LW-3-SCHED first fire 2026-12-05,
+FACE-BRINGUP, operator calls (--allow-ladder on 9, 65 final, 148 first-pass, E-ROOT-D4), Dependabot PRs 10/11.
+Do NOT redo: the degraded final pass (65 submitted), the cleaning pass (LEDGER 396), the LW-PipelineBuild registration.
+
 ## PREVIOUS SESSION (2026-11-17, session 100) - GitHub refresh closed (LEDGER 388-389)
 
 Commits 134dbf5 74a6a89 e355940 d3228b6 e3b0e13; CI 44231430274 green on d3228b6. Next: WALLPAPER-SYNC (TDD),
