@@ -31,6 +31,29 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+396. DONE **2026-11-29 (CLEAN-REST: gate-driven cleaning pass over the 19 eligible cleaning-scratch slugs; 2 submitted, 8 QA, 9 ADR-009-held; docs-only).**
+   Scope: 23 slugs in images/3.Cleaning Scratch; 4 skipped per the CLEAN-REST row - caitlyn-love-confession (awaits
+   operator approval, NEEDAUTH since 2026-10-04), dark-cosmic-ahri / mecha-ahri / yuumi (held for re-source from the
+   purchased clean copies). PREMISE CORRECTED: the row's "15 unwatermarked" label is wrong - the detector finds marks
+   on 15 of them (LEDGER 268: these are reopened slugs whose earlier SDXL / IOPaint candidates the operator rejected).
+   Preflight read back: lw-clean venv --selfcheck ok (torch cu128 cuda sm_120, ultralytics 8.4.96, easyocr 1.7.2,
+   simple_lama, yolo11x-train28-best.pt), IOPaint py3.11 python present, RTX 5070 idle (703 MiB, 0 pct).
+   Run: lw_clean_pass.process_slug (detect -> gate -> mask -> LaMa -> G2 verify, max_attempts 1) via a scratch driver
+   under the lw-clean venv; only save-working + submit executed (actor tool:lw_clean_pass), never approve; dry-run
+   triage first (auto 9 / qa 8 / clean 2), pilot dfz5w2g + kayle-new-splash, then the other 17.
+   Outcomes: SUBMITTED for operator approval 2 - alphacoders-663779, alphacoders-706844 (clean scan, zero detections,
+   _cleaninitial passthrough -> NEEDAUTH). QA QUEUE 8 (gate verdict, side-files _qa_mask.png + _detect.json in
+   ops/runtime/clean/<slug>): 106-cleanup, 219-cleanup, akali-godly-deer, brair (not_border), alphacoders-1109171
+   (low_conf), alphacoders-1125535, dragon-slayer-pantheon, karthasbasefinal (faint_mark). ADR-009 HELD 9 - LaMa
+   candidate passed G2 (outside_max_abs 0, mad 0, outside SSIM 1.0, no flags; seam_step max 2.459 dfzypp1,
+   |residue_mf| max 1.114 dgk8f8n) but save-working refused rc 3 because each slug already used sdxl-animagine:
+   dfz5w2g, dfzlox4, dfzypoo, dfzypou, dfzypp1, dgk8f8n, image3, kayle-new-splash, spirit-blossom-ahri. Not
+   overridden: --allow-ladder is an operator-chosen swap only. Candidates sit at ops/runtime/clean/<slug>/
+   <slug>_clean_cand.png with _mask.png + _verify.json. Gate fails (G2 discard) 0. Read back: lw_pipeline verify
+   ok (754 images); status shows the 2 alphacoders at CLEAN_SCRATCH/NEEDAUTH, the rest EDITING.
+   Operator decision owed: per held slug, approve a lama --allow-ladder registration (then submit) or leave it;
+   spirit-blossom-ahri note - the operator rejected a LaMa erase of that mark on 07-16 (LEDGER 268).
+
 395. DONE **2026-11-29 (WALLPAPER-SYNC fix: byte-equal cleaned copies are renamed, never recycled; live apply run; commit in this entry's commit).**
    Root cause (LEDGER 394): plan_sync() skipped the copy when the cleandone sha was already in the root, then retired the
    same file by stem. Fix in tools/lw_wallpaper_sync.py: a root file holding a slug's cleandone bytes under another name is
