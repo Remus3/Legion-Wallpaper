@@ -1489,7 +1489,8 @@ def reconcile_orders(root: Path | None = None, outbox: Path | None = None,
             "orders_closed": closed}
 
 
-def answers_owed(root: Path | None = None, outbox: Path | None = None) -> list[dict]:
+def answers_owed(root: Path | None = None, outbox: Path | None = None,
+                 inbox: Path | None = None) -> list[dict]:
     """MAIN ORDER 2026-11-29-1415 item LW-2 (W48): the answers owed and not sent.
 
     Every pending WORK row (kit `pending_work`) with no ANSWER of ours in the
@@ -1497,9 +1498,15 @@ def answers_owed(root: Path | None = None, outbox: Path | None = None) -> list[d
     ANSWER the destination inbox does not hold byte-for-byte ("answer not
     delivered"). Read-only: never delivers, never closes a row - /done prints
     the count, the tick's reconcile_orders does the closing.
+
+    A row whose inbox note forbids a reply (kit v33 `fleet_inbox.forbids_reply`
+    on its name and body - "No reply needed", "do not send an ANSWER", a
+    TERMINAL marker) is answered by work and never owed (MAIN INFORMATION
+    2026-11-29-1512). A note missing from the inbox is judged on its name only.
     """
     root = Path(lw_headless_env.FLEET_ROOT) if root is None else Path(root)
     outbox = OUTBOX if outbox is None else Path(outbox)
+    inbox = INBOX if inbox is None else Path(inbox)
     replies = []
     if outbox.is_dir():
         for path in sorted(outbox.glob(f"*-from-{SELF_CODE}-ANSWER-*")):
@@ -1507,6 +1514,12 @@ def answers_owed(root: Path | None = None, outbox: Path | None = None) -> list[d
                 replies.append((path, path.read_bytes()))
     owed = []
     for row in fleet_inbox.pending_work(root):
+        name = str(row.get("note"))
+        body = ""
+        with contextlib.suppress(OSError, ValueError):
+            body = (inbox / name).read_text(encoding="utf-8", errors="replace")
+        if fleet_inbox.forbids_reply(name, body):
+            continue
         keys = [str(row.get("sha256")), str(row.get("note"))]
         hit = next((p for p, body in replies
                     if any(k.encode("utf-8") in body for k in keys if k != "None")), None)

@@ -31,6 +31,17 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+392. DONE **2026-11-29 (W48 LW-2 close: answers-owed skips no-reply ORDERs; commit in this entry's commit).**
+   MAIN INFORMATION 2026-11-29-1512 (TERMINAL, verify_main MATCH) records ORDER 2026-11-08-1200 answered by work; its
+   own body says "No reply needed ...; do not send an ANSWER". answers_owed() (tools/lw_inbox_responder.py) now reads
+   each pending row's inbox note and skips it when fleet_inbox.forbids_reply(name, head) (kit v33,
+   ops/fleet_kit/fleet_inbox.py:262) is True; a note missing from the inbox is judged on its name only. Sibling:
+   tools/lw_next_session.py stamps len(answers_owed()) so /done agrees by construction; reconcile_orders unchanged
+   (it closes only on ANSWER evidence). Backfill: fleet_inbox.mark_work_done(root, row, outcome) (fleet_inbox.py:579)
+   appended a done line for the 1108-1200 row (sha256 bc9731ae...), outcome "answered-by-work: MAIN INFORMATION
+   2026-11-29-1512 TERMINAL"; pending_work read back []. READ BACK: `python tools/lw_inbox_responder.py
+   --answers-owed` -> "answers owed: 0". TDD: 3 new cases in tests/test_responder_answers_owed.py RED first.
+
 391. DONE **2026-11-29 (MAIN ORDER 2026-11-29-1415 W48 recommendations; 8a08d11 1b9500c 486eed8 b037876).**
    MAIN verified (verify_main MATCH, 2823 bytes; the 14:16 tick read UNCOMMITTED and spawned nothing). The MAIN drive
    recorded the note taken by LW's own means first: responder watch state seen + kit work row queued + answer channel

@@ -74,3 +74,36 @@ def test_the_cli_prints_the_count(monkeypatch, tmp_path, capsys):
     assert rc == 0
     assert out.splitlines()[0] == "answers owed: 1"
     assert NOTE in out
+
+
+# W48 LW-2 close (MAIN INFORMATION 2026-11-29-1512): an ORDER whose body forbids
+# a reply (fleet_inbox.forbids_reply, kit v33) is answered by work, never owed.
+NO_REPLY = "2026-11-08-1200-from-MAIN-ORDER-ALL-x-ONE-ANSWER.md"
+
+
+def test_an_order_whose_body_forbids_a_reply_is_not_owed(monkeypatch, tmp_path):
+    outbox, _ = _setup(monkeypatch, tmp_path)
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    (inbox / NO_REPLY).write_text(
+        "# ORDER\nDo the thing.\nNo reply needed; do not send an ANSWER.\n",
+        encoding="ascii")
+    _queue(tmp_path, NO_REPLY)
+    assert responder.answers_owed(tmp_path, outbox, inbox) == []
+
+
+def test_an_ordinary_order_in_the_inbox_is_still_owed(monkeypatch, tmp_path):
+    outbox, _ = _setup(monkeypatch, tmp_path)
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    (inbox / NOTE).write_text("# ORDER\nDo the thing and answer.\n", encoding="ascii")
+    _queue(tmp_path, NOTE)
+    owed = responder.answers_owed(tmp_path, outbox, inbox)
+    assert [o["why"] for o in owed] == ["no answer written"]
+
+
+def test_a_queued_order_missing_from_the_inbox_is_still_owed(monkeypatch, tmp_path):
+    outbox, _ = _setup(monkeypatch, tmp_path)
+    _queue(tmp_path, NO_REPLY.replace("ONE-ANSWER", "plain"))
+    owed = responder.answers_owed(tmp_path, outbox, tmp_path / "no_inbox")
+    assert len(owed) == 1
