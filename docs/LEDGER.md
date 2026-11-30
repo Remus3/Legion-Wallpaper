@@ -31,6 +31,16 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+400. DONE **2026-11-30 (MAIN ORDER 2026-11-29-1808 FLEET-KIT v34 cumulative adopted; responder-authored).**
+   ORDER sha256 cac69802739fdaca874fdfd4ec163ced558e38b08b730a93ba8ca85f0fe25fbf (8683 B) MATCH MAIN outbox (verify_main by
+   the parent, re-hashed by the worker). ops/fleet_kit/ vendored byte for byte by tools/lw_kit_adopt.py; MANIFEST.json
+   sha256 f5c1a58e6cbc56e0c8cb43cc7009a5d3bcbe58390df1b40f122eb7bd05860e4f equals section 1; FLEET-COMMON.md unchanged
+   (no re-embed); conformance() == []. Section 4 pins moved 33 -> 34: tests/test_fleet_kit_conformance.py,
+   tests/test_headless_env.py, tests/test_promise_probe_fleet_kit.py, tools/lw_promise_probes.py. No LW test pins
+   INBOX_VERSION, the defect-report ACK, same-tree acquire, by-trailer or claims _words() - none changed. Suite via
+   fleet_suite_gate: exit 0, 4825 passed, 19 skipped, 0 failed (624 s). Restart: no rotator / lane loop; the responder
+   is a per-tick scheduled task and loads v34 on its next tick.
+
 399. DONE **2026-11-29 (Session 101 /done: wrap of the W48 ORDER, popup fix, wallpaper sync, LW-3 schedule, degraded final pass, cleaning pass; docs-only).**
    Session 101 commits pushed in ONE /done push (the session-100 tip had never been pushed): 8a08d11 1b9500c 486eed8
    b037876 f6be583 872ee17 275487e dc6279d 263ab53 a63a276 4b9adc2 5d3ae80 fb50c6f f218afa 00b7397 plus this wrap.
