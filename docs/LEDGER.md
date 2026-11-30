@@ -31,6 +31,20 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+394. DONE **2026-11-29 (WALLPAPER-SYNC live run HELD: dry run would recycle the root's only cleaned copies; docs-only).**
+   Dry run read back (tools/lw_wallpaper_sync.py --no-phash, b037876): root 597 images, copy 1 (0_cleandone.png),
+   recycle 236 = 225 <slug>_cleaninitial + 11 ref_<slug> (ref_290f..ref_303f). Over the 5-recycle threshold, so NO
+   --apply was run; nothing copied or recycled. Recycle method is the Recycle Bin (recycle_bin(), VisualBasic
+   FileSystem.DeleteFile SendToRecycleBin, tools/lw_wallpaper_sync.py:112-119; apply() calls it at :131-136), never
+   an unlink. PREMISE CORRECTED: the row read the 236 as uncleaned copies; sha256 shows ALL 236 are byte-identical to
+   images/4.Cleaning Done/<slug>/<slug>_cleandone.png (session 97 copied cleaned bytes under the _cleaninitial / ref_
+   names). plan_sync() skips the copy because that sha is already in the root (:89) and then retires the same file by
+   stem (:91-92), so --apply would remove 236 cleaned wallpapers from the root that LW-Wallpaper's rotator reads
+   (tools/lw_wallpaper_rotate.py:63 source_dir = lw_paths.pictures_dir(); task Ready). FUTURE (TDD in the tool): a root
+   file whose bytes equal its slug's cleandone is RENAMED to <slug>_cleandone.<ext> (or the copy step keys on dest
+   name, not root sha), and only a stem match whose sha differs from the cleandone is retired; then re-dry-run (expect
+   recycle 0, rename 236) before any --apply.
+
 393. DONE **2026-11-29 (KITROLL-RACE reported to MAIN; docs-only).**
    One FIX note to MAIN (cap-exempt; cap used 2/12 before): 2026-11-29-2042-from-LW-FIX-to-MAIN-kit-roll-gate-memory-starvation-and-answer-race.md,
    HOP 1, sha256 8fe45598...52f143. Evidence: v31 04:00 roll waited 31m27s on gate commit admission (shortfall 2323-6789 MB,
