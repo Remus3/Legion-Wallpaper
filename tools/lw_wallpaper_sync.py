@@ -9,12 +9,18 @@ the wallpaper folder (lw_paths.pictures_dir()), and no LW tool copied a slug's
 One pass:
   1. copy  every images/4.Cleaning Done/<slug>/<slug>_cleandone.png the root
            does not already hold byte-for-byte (atomic tmp + replace);
+  1b. rename a root file holding those bytes under another name (session 97
+           copied cleaned bytes as <slug>_cleaninitial / ref_<slug>) to
+           <slug>_cleandone (os.replace, same folder; LEDGER 394); a target that
+           exists with different bytes is reported as a conflict, never
+           overwritten;
   2. retire that slug's uncleaned root copies: <slug>_cleaninitial,
            <slug>_firstneedauth, ref_<slug with - as _> (any extension);
   3. dedupe the root: a sha256 duplicate keeps the _cleandone copy (else the
            first by name); a non-cleandone file whose pHash is within
            PHASH_MAX bits of a cleandone is the uncleaned twin.
 Retired files go to the Recycle Bin (CLAUDE.md DELETES), never an unlink.
+A root file whose sha256 equals ANY cleandone is never retired.
 DRY RUN BY DEFAULT; `--apply` acts.
 
 Usage:
@@ -24,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -44,6 +51,8 @@ SUFFIX = "_cleandone"
 class Plan:
     copy: list = field(default_factory=list)      # source cleandone paths
     recycle: list = field(default_factory=list)   # root paths to retire
+    rename: list = field(default_factory=list)    # (root src, root dest) pairs
+    conflicts: list = field(default_factory=list)  # (root src, dest) not renamed
 
 
 def _sha(path: Path) -> str:
@@ -80,15 +89,32 @@ def plan_sync(done_dir: Path, root: Path, phash=default_phash) -> Plan:
     done_slugs = sorted(d for d in Path(done_dir).iterdir() if d.is_dir()) \
         if Path(done_dir).is_dir() else []
     cleandone = []  # (name, path) of every cleandone that will be in the root
-    retire = set()
+    slugs = []      # (slug dir, cleandone src, its sha)
     for d in done_slugs:
         src = d / f"{d.name}{SUFFIX}.png"
-        if not src.is_file():
-            continue
+        if src.is_file():
+            slugs.append((d, src, _sha(src)))
+    protected_sha = {h for _, _, h in slugs}
+    retire = set()
+    moved = set()   # root files claimed by a rename or a conflict
+    for d, src, h in slugs:
         cleandone.append((src.name, src))
-        if _sha(src) not in root_sha:
-            plan.copy.append(src)
         stems = _uncleaned_stems(d.name)
+        dest = Path(root) / src.name
+        holders = [p for p in root_sha.get(h, [])
+                   if p.name.lower() != dest.name.lower() and p not in moved
+                   and not p.stem.endswith(SUFFIX)]
+        if h not in root_sha:
+            plan.copy.append(src)
+        elif dest.is_file() and _sha(dest) == h:
+            pass  # already in place under its own name
+        elif holders:
+            cand = next((p for p in holders if p.stem.lower() in stems), holders[0])
+            moved.add(cand)
+            if dest.is_file():
+                plan.conflicts.append((cand, dest))
+            else:
+                plan.rename.append((cand, dest))
         retire.update(p for p in root_files if p.stem.lower() in stems)
     for group in root_sha.values():
         if len(group) > 1:
@@ -100,12 +126,13 @@ def plan_sync(done_dir: Path, root: Path, phash=default_phash) -> Plan:
             dest = Path(root) / name
             cd_hashes[name] = phash(dest if dest.is_file() else src)
         for p in root_files:
-            if p.stem.endswith(SUFFIX) or p in retire:
+            if p.stem.endswith(SUFFIX) or p in retire or p in moved:
                 continue
             h = phash(p)
             if any(bin(h ^ c).count("1") <= PHASH_MAX for c in cd_hashes.values()):
                 retire.add(p)
-    plan.recycle = sorted(retire)
+    retire -= moved
+    plan.recycle = sorted(p for p in retire if _sha(p) not in protected_sha)
     return plan
 
 
@@ -120,8 +147,19 @@ def recycle_bin(path: Path) -> None:
 
 
 def apply(plan: Plan, root: Path, recycle=recycle_bin) -> dict:
-    """Copy (atomic) then retire. A failed recycle is counted, never raised."""
-    copied = recycled = failed = 0
+    """Rename (same folder, os.replace), copy (atomic), then retire. A rename
+    whose target appeared since planning, or a failed recycle, is counted as
+    failed, never raised and never overwritten."""
+    copied = renamed = recycled = failed = 0
+    for src, dest in plan.rename:
+        if dest.exists() or not src.is_file():
+            failed += 1
+            continue
+        try:
+            os.replace(src, dest)
+            renamed += 1
+        except OSError:
+            failed += 1
     for src in plan.copy:
         dest = Path(root) / src.name
         tmp = dest.with_name(dest.name + ".tmp")
@@ -134,7 +172,7 @@ def apply(plan: Plan, root: Path, recycle=recycle_bin) -> dict:
             recycled += 1
         except (OSError, subprocess.SubprocessError):
             failed += 1
-    return {"copied": copied, "recycled": recycled, "failed": failed}
+    return {"copied": copied, "renamed": renamed, "recycled": recycled, "failed": failed}
 
 
 def main(argv=None) -> int:
@@ -147,11 +185,15 @@ def main(argv=None) -> int:
     root = args.root or Path(lw_paths.pictures_dir())
     plan = plan_sync(args.done, root, phash=None if args.no_phash else default_phash)
     mode = "apply" if args.apply else "dry run"
-    print(f"wallpaper sync ({mode}): copy {len(plan.copy)}, recycle {len(plan.recycle)}")
+    print(f"wallpaper sync ({mode}): copy {len(plan.copy)}, rename {len(plan.rename)}, "
+          f"recycle {len(plan.recycle)}, conflict {len(plan.conflicts)}")
+    for src, dest in plan.conflicts:
+        print(f"conflict: {src.name} holds cleaned bytes but {dest.name} differs; left as is")
     if not args.apply:
         return 0
     res = apply(plan, root)
-    print(f"copied {res['copied']}, recycled {res['recycled']}, failed {res['failed']}")
+    print(f"copied {res['copied']}, renamed {res['renamed']}, "
+          f"recycled {res['recycled']}, failed {res['failed']}")
     return 0 if res["failed"] == 0 else 1
 
 

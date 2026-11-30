@@ -31,6 +31,22 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+395. DONE **2026-11-29 (WALLPAPER-SYNC fix: byte-equal cleaned copies are renamed, never recycled; live apply run; commit in this entry's commit).**
+   Root cause (LEDGER 394): plan_sync() skipped the copy when the cleandone sha was already in the root, then retired the
+   same file by stem. Fix in tools/lw_wallpaper_sync.py: a root file holding a slug's cleandone bytes under another name is
+   planned as RENAME to <slug>_cleandone.png (os.replace, same folder; prefers the slug's own _cleaninitial / ref_<slug>
+   name); a target that exists with different bytes is a CONFLICT (reported, never overwritten; apply re-checks the target
+   and counts a late appearance as failed); nothing whose sha256 equals ANY cleandone is ever recycled; a stem match with
+   different bytes still goes to the Recycle Bin. Plan gains rename + conflicts (appended, defaulted); dry run prints
+   copy/rename/recycle/conflict. TDD: 7 new tests RED first (8 failed incl. the updated apply-result shape), then 14/14
+   tests/test_lw_wallpaper_sync.py green; ruff clean; py_compile ok. Live dry run (--no-phash and with pHash): copy 1
+   (0_cleandone.png), rename 236 (225 _cleaninitial + 11 ref_290f..ref_303f, each to its own slug), recycle 0,
+   conflict 0. Live --apply --no-phash: copied 1, renamed 236, recycled 0, failed 0, rc 0. Read back: root images
+   597 -> 598, unique sha256 597 -> 598, post set a superset of the pre set (+1 = 0_cleandone), ref_ 11 -> 0,
+   _cleaninitial 243 -> 18, _cleandone 332 -> 569, Recycle Bin item count 1 before and after; re-dry-run copy 0,
+   rename 0, recycle 0. The 18 remaining _cleaninitial files belong to slugs still in images/3.Cleaning Scratch with
+   no cleandone (e.g. 106-cleanup, image3) - correctly untouched; they sync when those slugs finish cleaning.
+
 394. DONE **2026-11-29 (WALLPAPER-SYNC live run HELD: dry run would recycle the root's only cleaned copies; docs-only).**
    Dry run read back (tools/lw_wallpaper_sync.py --no-phash, b037876): root 597 images, copy 1 (0_cleandone.png),
    recycle 236 = 225 <slug>_cleaninitial + 11 ref_<slug> (ref_290f..ref_303f). Over the 5-recycle threshold, so NO
