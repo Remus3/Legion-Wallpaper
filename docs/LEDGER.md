@@ -31,6 +31,14 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+393. DONE **2026-11-29 (KITROLL-RACE reported to MAIN; docs-only).**
+   One FIX note to MAIN (cap-exempt; cap used 2/12 before): 2026-11-29-2042-from-LW-FIX-to-MAIN-kit-roll-gate-memory-starvation-and-answer-race.md,
+   HOP 1, sha256 8fe45598...52f143. Evidence: v31 04:00 roll waited 31m27s on gate commit admission (shortfall 2323-6789 MB,
+   62 wait lines, 0 waiters ahead, rc 1); roll ANSWER refused by the responder-owned answer channel (RRF-2.8). Proposed kit
+   fixes: staggered roll start, bounded max-wait with explicit BLOCKED answer, need_mb in wait line, roll claim vs responder.
+   Read back: destination copy re-hashed equal, reached 1/1; outbound_notes.jsonl line present. LW-side responder hardening
+   stays open (KITROLL-RACE row, TDD in tools/lw_inbox_responder.py, held by another agent).
+
 392. DONE **2026-11-29 (W48 LW-2 close: answers-owed skips no-reply ORDERs; commit in this entry's commit).**
    MAIN INFORMATION 2026-11-29-1512 (TERMINAL, verify_main MATCH) records ORDER 2026-11-08-1200 answered by work; its
    own body says "No reply needed ...; do not send an ANSWER". answers_owed() (tools/lw_inbox_responder.py) now reads
