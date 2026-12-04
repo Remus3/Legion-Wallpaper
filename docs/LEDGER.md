@@ -31,6 +31,17 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+401. DONE **2026-12-04 (MAIN ORDER 2026-12-03-1915 FLEET-KIT v35 cumulative adopted; nightly Maint-KitRollout run).**
+   ORDER sha256 f55eb788af4bbe9b059f66d5537c96d626c90e557e4ae5047b02de780f8e9a73 (10399 B) MATCH MAIN outbox (verify_main
+   True). ops/fleet_kit/ held v35 bytes from a prior partial run at start (all 26 files equal the bundle by sha256; the
+   four pin moves 34 -> 35 sane) - built on, not re-vendored. MANIFEST.json sha256
+   ae1af92205e0daa2f6e88fdc3ecf47d1693836624ac62ffc42fd89d8c65268c3 equals section 1; 25 files re-hashed OK;
+   FLEET-COMMON.md unchanged (no re-embed); conformance() == []. Section 4 pins moved 34 -> 35:
+   tests/test_fleet_kit_conformance.py, tests/test_headless_env.py, tests/test_promise_probe_fleet_kit.py,
+   tools/lw_promise_probes.py. No refused-row, durations key-set, wait-line text, mid-line hop or rollout-claim test
+   turned red. Suite via fleet_suite_gate --deadline: exit 0, 4825 passed, 20 skipped, 0 failed. Restart: no rotator /
+   lane loop; the responder is a per-tick scheduled task and loads v35 on its next tick.
+
 400. DONE **2026-11-30 (MAIN ORDER 2026-11-29-1808 FLEET-KIT v34 cumulative adopted; responder-authored).**
    ORDER sha256 cac69802739fdaca874fdfd4ec163ced558e38b08b730a93ba8ca85f0fe25fbf (8683 B) MATCH MAIN outbox (verify_main by
    the parent, re-hashed by the worker). ops/fleet_kit/ vendored byte for byte by tools/lw_kit_adopt.py; MANIFEST.json
