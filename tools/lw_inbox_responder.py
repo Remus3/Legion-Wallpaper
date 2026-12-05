@@ -911,20 +911,53 @@ def kit_adoption(note_path: Path, provenance: str, *, adopt=None,
     bundle = kit_bundle(note_path)
     if bundle is None:
         return None
-    ok = bundle_ok(bundle) if bundle_ok else bundle_verified(bundle, note_path)
+    import lw_kit_adopt
+
+    steps: list = []
+    with lw_kit_adopt.timed(steps, "verify-bundle"):
+        ok = bundle_ok(bundle) if bundle_ok else bundle_verified(bundle, note_path)
     if not ok:
-        return {"ok": False, "stage": "provenance", "residual": [],
+        return {"ok": False, "stage": "provenance", "residual": [], "steps": steps,
                 "problems": [f"{bundle.name}: not every file matches MAIN's committed "
                              "copy (outbox bundle before v18, fleet-kit/ at KIT-COMMIT "
                              "from v18); nothing copied"]}
     try:
-        if adopt is None:
-            import lw_kit_adopt
-            adopt = lw_kit_adopt.adopt
-        return adopt(bundle, ROOT, run_tests=True)
+        res = (adopt or lw_kit_adopt.adopt)(bundle, ROOT, run_tests=True)
     except Exception as exc:  # noqa: BLE001 - a crash is a reported stage, never a dead tick
-        return {"ok": False, "stage": "adopt", "residual": [],
+        return {"ok": False, "stage": "adopt", "residual": [], "steps": steps,
                 "problems": [f"{type(exc).__name__}: {exc}"]}
+    return dict(res, steps=[*steps, *res.get("steps", [])])
+
+
+# MAIN ORDER 2026-12-04-2105 item LW-W49-1: the parent's timed adoption steps go
+# into the steps file closeout extends, the child's progress row, and the usage
+# row's note label as a " | <summary>" suffix. The suffix keeps the note name
+# intact at the front, so the kit's rollout-claim stem match, note_class and
+# run_kind read the label exactly as before (pinned by the tests).
+def _child_progress_writer(step: str) -> None:
+    lw_headless_env.kit.write_progress(lw_headless_env.FLEET_ROOT, CHILD_TASK, 0, step,
+                                       RUN_TIMEOUT_S, "running")
+
+
+def record_adoption_steps(note: str, adoption: dict | None, *, steps_path: Path | None = None,
+                          progress=None) -> str:
+    """The usage-row note label for this run: the bare note name, or with the
+    adoption steps summary appended. Never raises."""
+    import lw_kit_adopt
+
+    steps = (adoption or {}).get("steps") or []
+    summary = lw_kit_adopt.steps_summary(steps)
+    if not summary:
+        return note
+    path = Path(steps_path) if steps_path else ROOT / lw_kit_adopt.STEPS_REL
+    with contextlib.suppress(OSError, ValueError):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_bytes(json.dumps({"note": note, "steps": steps}, indent=1).encode("ascii"))
+        tmp.replace(path)
+    with contextlib.suppress(Exception):
+        (progress or _child_progress_writer)(summary)
+    return f"{note} | {summary}"
 
 
 def hands_residual(adoption: dict | None) -> bool:
@@ -1052,6 +1085,19 @@ def done_aware_run(inner, progress_path: Path, *, grace_s: float = DONE_GRACE_S,
     return runner
 
 
+def adoption_steps_now(steps_path: Path | None = None) -> str:
+    """Summary of the steps file after the child ran (closeout appends suite
+    and commit), for the run-log disposition. Never raises."""
+    import lw_kit_adopt
+
+    path = Path(steps_path) if steps_path else ROOT / lw_kit_adopt.STEPS_REL
+    try:
+        doc = json.loads(path.read_text(encoding="ascii"))
+        return lw_kit_adopt.steps_summary(doc.get("steps")) or "no adoption steps"
+    except (OSError, ValueError, AttributeError):
+        return "no adoption steps file"
+
+
 def spawn(note_path: Path, dry_run: bool = False, *,
           kit_seams: dict | None = None, kind: str = "inbox") -> Disposition:
     """One headless run for one note, through `kit.spawn`. Waits for it.
@@ -1087,6 +1133,7 @@ def spawn(note_path: Path, dry_run: bool = False, *,
         if adoption is not None:
             prompt = f"{prompt} {adoption_prompt(adoption)}"
             tail = f"{tail}; kit adoption stage {adoption.get('stage')}"
+        label = record_adoption_steps(note_path.name, adoption)
         governor = run_governor(note_path)
         ended: dict = {}
         seams["run"] = done_aware_run(
@@ -1094,7 +1141,7 @@ def spawn(note_path: Path, dry_run: bool = False, *,
             Path(lw_headless_env.FLEET_ROOT) / "ops" / "loop" / "control" / "progress"
             / f"{CHILD_TASK}.json", state=ended)
         line = lw_headless_env.spawn(prompt,
-                                     note=note_path.name,
+                                     note=label,
                                      writes_code=writes_code(note_path),
                                      model=RESIDUAL_MODEL if residual else None,
                                      effort=RESIDUAL_EFFORT if residual else run_effort(note_path),
@@ -1110,6 +1157,8 @@ def spawn(note_path: Path, dry_run: bool = False, *,
     except OSError as exc:
         return Disposition(UNAVAILABLE, "spawn",
                            f"could not start claude ({type(exc).__name__})", False)
+    if adoption is not None:
+        tail = f"{tail}; {adoption_steps_now()}"
     if line.get("error") == "timeout":
         return _auto("spawn", f"kit.spawn run timed out after {RUN_TIMEOUT_S}s; "
                               f"{child_progress()}{tail}")
@@ -1489,8 +1538,40 @@ def reconcile_orders(root: Path | None = None, outbox: Path | None = None,
             "orders_closed": closed}
 
 
+# MAIN ORDER 2026-12-04-2105 item LW-W49-2: the hand-off read ANSWERS OWED 0
+# while 3 of 40 answers to MAIN were absent from MAIN's inbox by SHA-256 (only
+# pending rows were checked). answers_owed now also lists every ANSWER of ours
+# whose bytes its destination inbox lacks, unless this tracked file retires it
+# by sha256 (an answer to an ORDER a later adoption superseded). Reverse if: the
+# kit ships its own stranded-answer check that the hand-off stamp reads.
+SUPERSEDED_PATH = ROOT / "ops" / "answers_superseded.json"
+
+
+def superseded_answers(path: Path | None = None) -> set[str]:
+    """sha256s retired in `path` ({"superseded": [{"sha256", "note", "why"}]}).
+    Unreadable or malformed = empty set (nothing retired). Never raises."""
+    try:
+        doc = json.loads(Path(path or SUPERSEDED_PATH).read_text(encoding="utf-8"))
+        return {str(r["sha256"]) for r in doc["superseded"]
+                if isinstance(r, dict) and len(str(r.get("sha256", ""))) == 64}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def _dest_hashes(dest: Path, cache: dict) -> set[str]:
+    if dest not in cache:
+        found = set()
+        if Path(dest).is_dir():
+            for other in Path(dest).iterdir():
+                with contextlib.suppress(OSError):
+                    if other.is_file():
+                        found.add(hashlib.sha256(other.read_bytes()).hexdigest())
+        cache[dest] = found
+    return cache[dest]
+
+
 def answers_owed(root: Path | None = None, outbox: Path | None = None,
-                 inbox: Path | None = None) -> list[dict]:
+                 inbox: Path | None = None, superseded: Path | None = None) -> list[dict]:
     """MAIN ORDER 2026-11-29-1415 item LW-2 (W48): the answers owed and not sent.
 
     Every pending WORK row (kit `pending_work`) with no ANSWER of ours in the
@@ -1513,6 +1594,7 @@ def answers_owed(root: Path | None = None, outbox: Path | None = None,
             with contextlib.suppress(OSError):
                 replies.append((path, path.read_bytes()))
     owed = []
+    counted: set = set()
     for row in fleet_inbox.pending_work(root):
         name = str(row.get("note"))
         body = ""
@@ -1540,6 +1622,19 @@ def answers_owed(root: Path | None = None, outbox: Path | None = None,
                         break
         if not reached:
             owed.append({"note": str(row.get("note")), "why": "answer not delivered"})
+        counted.add(hit)
+    retired = superseded_answers(superseded)
+    cache: dict = {}
+    for path, data in replies:
+        m = _OUTBOX_ANSWER.search(path.name)
+        if path in counted or m is None:
+            continue
+        sha = hashlib.sha256(data).hexdigest()
+        dest = carrier_inbox(m.group(1))
+        if sha in retired or dest is None or sha in _dest_hashes(dest, cache):
+            continue
+        owed.append({"note": path.name, "sha256": sha,
+                     "why": f"answer missing at {m.group(1)} by sha256"})
     return owed
 
 

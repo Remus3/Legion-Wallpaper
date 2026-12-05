@@ -527,6 +527,12 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   (4b9adc2). Live apply run done. 18 `_cleaninitial` files remain for slugs still in
   cleaning scratch; they sync when those slugs clean.
 
+- **W49-QUEUE - OPEN, OPERATOR (2026-12-04, MAIN ORDER W49 LW-W49-4).** One review page:
+  `python tools/lw_pipeline.py scan` then `python tools/lw_review_queue.py` writes
+  ops/loop/control/review_queue.md (216 waiting at 2026-12-05T03:09Z: 148 first, 65 final,
+  3 clean; image path, last gate numbers, approve/reject lines). Done when the operator's
+  approve/reject sitting brings the waiting count below 100 (never self-approved).
+
 - **LW-3-SCHED - REGISTERED, AWAITING FIRST FIRE (2026-11-29, MAIN ORDER W48 LW-3).** Give
   the image pipeline one kind=build slice a week (lane schedule). `tools/lw_build_lane.py`
   (tests/test_lw_build_lane.py) registered `LW-PipelineBuild` (weekly Sat 03:37, hidden,

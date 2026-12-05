@@ -38,6 +38,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 # Must equal fleet_headless.BEGIN / END (pinned by tests/test_lw_kit_adopt.py):
@@ -182,8 +184,43 @@ def _atomic_write_bytes(dest, data):
     tmp.replace(dest)
 
 
-def _result(ok, stage, problems=(), residual=()):
-    return {"ok": ok, "stage": stage, "problems": list(problems), "residual": list(residual)}
+def _result(ok, stage, problems=(), residual=(), steps=None):
+    res = {"ok": ok, "stage": stage, "problems": list(problems), "residual": list(residual)}
+    if steps is not None:
+        res["steps"] = list(steps)
+    return res
+
+
+# MAIN ORDER 2026-12-04-2105 item LW-W49-1: adoption runs took 1153.5 s (v34)
+# and 1619.1 s (v35) of the 1800 s limit and nobody could say which step ate it.
+# Every step is timed (start, end, seconds); steps_summary names the slowest.
+# The responder writes the parent steps into the child's progress file and the
+# usage row's note label; closeout appends suite and commit to the steps file.
+def _iso(epoch):
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(epoch))
+
+
+@contextmanager
+def timed(steps, name, clock=time.time):
+    """Append {"step", "start", "end", "s"} to steps around the with-body."""
+    t0 = clock()
+    try:
+        yield
+    finally:
+        t1 = clock()
+        steps.append({"step": name, "start": _iso(t0), "end": _iso(t1),
+                      "s": round(t1 - t0, 1)})
+
+
+def steps_summary(steps):
+    """"adoption steps a 1.0s, b 2.0s; slowest b 2.0s" ("" for no steps). No
+    path separators: the text rides in a usage-row note label."""
+    rows = [s for s in steps or () if isinstance(s, dict) and "s" in s]
+    if not rows:
+        return ""
+    slow = max(rows, key=lambda s: s["s"])
+    body = ", ".join(f"{s['step']} {s['s']:.1f}s" for s in rows)
+    return f"adoption steps {body}; slowest {slow['step']} {slow['s']:.1f}s"
 
 
 def adopt(bundle, root, run_tests=None, conformance_fn=None):
@@ -194,46 +231,53 @@ def adopt(bundle, root, run_tests=None, conformance_fn=None):
     all pass. run_tests=False skips the kit tests; True / None runs run_kit_tests;
     a callable is called instead."""
     bundle, root = Path(bundle), Path(root)
-    problems = verify_bundle(bundle)
+    steps = []
+    with timed(steps, "verify"):
+        problems = verify_bundle(bundle)
     if problems:
-        return _result(False, "verify", problems)
+        return _result(False, "verify", problems, steps=steps)
     new = _version(_manifest(bundle))
     kit = root / KIT_REL
     old = _version(_manifest(kit))
     if new is None:
-        return _result(False, "version", ["bundle manifest version is not an integer"])
+        return _result(False, "version", ["bundle manifest version is not an integer"],
+                       steps=steps)
     if old is not None and new < old:
-        return _result(False, "version", [f"bundle v{new} is older than the vendored kit v{old}"])
+        return _result(False, "version", [f"bundle v{new} is older than the vendored kit v{old}"],
+                       steps=steps)
     claude = root / "CLAUDE.md"
     try:
         text = claude.read_bytes().decode("ascii")
         block = (bundle / COMMON).read_bytes().decode("ascii")
         embedded = embed_block(text, block)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
-        return _result(False, "embed", [f"CLAUDE.md: {exc}"])
-    problems = copy_bundle(bundle, kit)
+        return _result(False, "embed", [f"CLAUDE.md: {exc}"], steps=steps)
+    with timed(steps, "copy"):
+        problems = copy_bundle(bundle, kit)
+        if not problems:
+            if embedded != text:
+                _atomic_write_bytes(claude, embedded.encode("ascii"))
+            missing = []
+            if old is not None and new != old:
+                missing = bump_pins(root, old, new)[1]
     if problems:
-        return _result(False, "copy", problems)
-    if embedded != text:
-        _atomic_write_bytes(claude, embedded.encode("ascii"))
-    missing = []
-    if old is not None and new != old:
-        missing = bump_pins(root, old, new)[1]
+        return _result(False, "copy", problems, steps=steps)
     try:
         problems = (conformance_fn or load_conformance(root))(root)
     except Exception as exc:  # noqa: BLE001 - a broken new kit is a reported stage, not a crash
         problems = [f"conformance did not run: {type(exc).__name__}: {exc}"]
     if problems:
-        return _result(False, "conformance", problems)
+        return _result(False, "conformance", problems, steps=steps)
     if run_tests is False:
-        return _result(True, "done")
+        return _result(True, "done", steps=steps)
     runner = run_tests if callable(run_tests) else run_kit_tests  # True / None -> default
-    rc, tail = runner(root, kit_test_files(root))
+    with timed(steps, "tests"):
+        rc, tail = runner(root, kit_test_files(root))
     if rc != 0:
         pins = [f"pin not moved: {rel}" for rel in missing]
         return _result(False, "tests", [f"kit tests rc={rc}"],
-                       [*pins, f"kit tests rc={rc}: {tail}"])
-    return _result(True, "done")
+                       [*pins, f"kit tests rc={rc}: {tail}"], steps=steps)
+    return _result(True, "done", steps=steps)
 
 
 def check(root, conformance_fn=None):
@@ -295,7 +339,58 @@ def _last_ci_conclusion(root):
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def closeout(root, version, owner, order, *, runner=None, push=False, ci_conclusion=None):
+# MAIN ORDER 2026-12-04-2105 item LW-W49-3: the hand-off KIT line read v33 after
+# the v34 and v35 adoption commits (only /done stamped it). closeout re-stamps it
+# from the version it commits, with the /done writer's own stamp_kit (486eed8),
+# and stages it in the adoption commit.
+HANDOFF = "LW-NEXT-SESSION.txt"
+STEPS_REL = Path("ops") / "runtime" / "inbox_responder" / "adoption_steps.json"
+CHILD_TASK = "responder-run"  # tools/lw_inbox_responder.CHILD_TASK
+
+
+def restamp_kit_line(root, version):
+    """Rewrite root's hand-off KIT line to `version` (LF, atomic). True when the
+    file exists and was stamped; a missing hand-off is False (nothing staged)."""
+    path = Path(root) / HANDOFF
+    if not path.is_file():
+        return False
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import lw_next_session
+
+    text = path.read_bytes().decode("ascii")
+    _atomic_write_bytes(path, lw_next_session.stamp_kit(text, version).encode("ascii"))
+    return True
+
+
+def _write_child_progress(root):
+    """The child's progress row (kit write_progress, loaded from root's kit)."""
+    spec = importlib.util.spec_from_file_location(
+        "_lw_kit_adopt_progress", Path(root) / KIT_REL / "fleet_headless.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def write(step):
+        mod.write_progress(root, CHILD_TASK, 90, step, 60, "running")
+    return write
+
+
+def _extend_steps(path, steps, progress, root):
+    """Append steps to the responder's steps file and put the summary into the
+    child's progress row. No steps file = not a responder adoption: no-op."""
+    try:
+        doc = json.loads(Path(path).read_text(encoding="ascii"))
+        doc["steps"] = [*doc.get("steps", []), *steps]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return
+    _atomic_write_bytes(Path(path), json.dumps(doc, indent=1).encode("ascii"))
+    try:
+        (progress or _write_child_progress(root))(steps_summary(doc["steps"]))
+    except Exception:  # noqa: BLE001 - a progress write never fails the commit
+        pass
+
+
+def closeout(root, version, owner, order, *, runner=None, push=False, ci_conclusion=None,
+             steps_path=None, progress=None):
     """The fixed steps after adopt(): stage, ONE gated suite, gitlock commit, optional
     push on a green previous run. A rollout run stops here and runs NO /done.
 
@@ -307,30 +402,39 @@ def closeout(root, version, owner, order, *, runner=None, push=False, ci_conclus
     run = runner or _run_step(root)
     gitlock = [sys.executable, "ops/fleet_kit/fleet_gitlock.py", "run", "--owner", owner, "--"]
     paths = [KIT_REL.as_posix(), "CLAUDE.md", *[rel for rel, _ in VERSION_PINS]]
+    if restamp_kit_line(root, version):
+        paths.append(HANDOFF)
     if run(["git", "add", "--", *paths]) != 0:
         return _result(False, "add", ["git add failed"])
+    steps = []
     suite = [sys.executable, "ops/fleet_kit/fleet_suite_gate.py", "run", "--owner", owner, "--",
              sys.executable, "tools/lw_suite.py", "-q"]
-    rc = run(suite)
+    with timed(steps, "suite"):
+        rc = run(suite)
     if rc != 0:
-        return _result(False, "suite", [f"suite rc={rc}"])
+        _extend_steps(steps_path or root / STEPS_REL, steps,
+                      progress, root)
+        return _result(False, "suite", [f"suite rc={rc}"], steps=steps)
     fd, name = tempfile.mkstemp(prefix="lw_kit_adopt_", suffix=".txt")
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(commit_message(version, order).encode("ascii"))
-        rc = run([*gitlock, "git", "commit", "-F", name])
+        with timed(steps, "commit"):
+            rc = run([*gitlock, "git", "commit", "-F", name])
     finally:
         Path(name).unlink(missing_ok=True)
+    _extend_steps(steps_path or root / STEPS_REL, steps,
+                  progress, root)
     if rc != 0:
-        return _result(False, "commit", [f"commit rc={rc}"])
+        return _result(False, "commit", [f"commit rc={rc}"], steps=steps)
     if push:
         verdict = (ci_conclusion or _last_ci_conclusion)(root)
         if verdict != "success":
             return _result(False, "ci", [f"previous push reads {verdict or 'unknown'}, not pushed"])
         rc = run([*gitlock, "git", "push", "origin", "main"])
         if rc != 0:
-            return _result(False, "push", [f"push rc={rc}"])
-    return _result(True, "done")
+            return _result(False, "push", [f"push rc={rc}"], steps=steps)
+    return _result(True, "done", steps=steps)
 
 
 USAGE = ("usage: lw_kit_adopt.py adopt <bundle> [--root R] [--no-tests]\n"

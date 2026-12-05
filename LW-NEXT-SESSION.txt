@@ -1,8 +1,8 @@
 NEXT SESSION
 ------------
 SESSION: 102
+KIT: v35 (ops/fleet_kit/MANIFEST.json)
 ANSWERS OWED: 0
-KIT: v33 (ops/fleet_kit/MANIFEST.json)
 Task: CI-101 read first, then OPERATOR-CALLS (batched ask), KITROLL-RACE LW-side fix (TDD), DEPENDABOT-10-11 path B, LW-3-SCHED read-back after 2026-12-05, FACE-BRINGUP, and every remaining item in order.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live
@@ -31,6 +31,7 @@ CHECKLIST:
   - CLEAN-REST: Pass run 2026-11-29 (5d3ae80, LEDGER 396): 2 submitted (alphacoders-663779, alphacoders-706844) + caitlyn-love-confession await approve/reject in NEEDAUTH; 9 gate-pass LaMa candidates blocked by ADR-009 await an operator --allow-ladder yes/no (dfz5w2g, dfzlox4, dfzypoo, dfzypou, dfzypp1, dgk8f8n, image3, kayle-new-splash, spirit-blossom-ahri; ops/runtime/clean/<slug>/<slug>_clean_cand.png); 8 gate QA rejects (106-cleanup, 219-cleanup, akali-godly-deer, brair, alphacoders-1109171, alphacoders-1125535, dragon-slayer-pantheon, karthasbasefinal) sit in the QA queue; 4 held: dark-cosmic-ahri / mecha-ahri / yuumi re-source from the purchased clean copies at <console-drops>
   - WALLPAPER-SYNC-TAIL: WALLPAPER-SYNC done 4b9adc2 (LEDGER 394/395); 18 _cleaninitial files in the Pictures root belong to slugs still in cleaning scratch - re-run tools/lw_wallpaper_sync.py (dry run, then --apply attended) when those slugs clean
   - RUFF-GLOBAL-DRIFT: RC INFORMATION 2026-11-17-2119: machine-global ruff is now 0.17.3, LW pins 0.17.5; if a version-measured ratchet test flips or CI differs from local, use the pinned install; no action otherwise (acked, LEDGER 389)
+  - W49-QUEUE: MAIN ORDER W49 LW-W49-4: review page ops/loop/control/review_queue.md (tools/lw_review_queue.py after lw_pipeline scan) lists 216 waiting slugs; done when the operator's approve/reject sitting brings the count below 100 (ROADMAP W49-QUEUE, LEDGER 402)
   - FIRSTPASS-QUEUE: 148 first-pass slugs await operator approval in NEEDAUTH (lw_pipeline approve/reject; never self-approve); on promotion remove each slug's `<slug>_firstneedauth.png` copy from ~/Pictures; the 136 older held copies in the _needauth_hold subfolder were Recycle-Binned in session 97 (each has an identical copy in images\1.First Pass Scratch; LEDGER 383)
   - KIT-PUBLIC-GIT: Wait for MAIN's public verify_kit_commit kit helper (V18-PROVENANCE fix uses private fleet_headless._git, LEDGER 328; v31 ships none, LEDGER 378), swap to it when shipped
   - PUBPATH-D1: HELD - a dated design spec's admin profile path stays in public history; MAIN PUBREPO ruled no rewrite (LEDGER 324, unchanged LEDGER 378); purge only on a new MAIN ORDER via fleet_rewrite.py or the operator

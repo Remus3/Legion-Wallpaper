@@ -1,0 +1,121 @@
+"""One operator page for every slug waiting for approval (MAIN ORDER
+2026-12-04-2105 item LW-W49-4).
+
+# arch: read-only page writer - pipeline state + manifests -> review_queue.md
+
+WHY. The W49 report counted 213 slugs at NEEDAUTH (148 first-pass, 65 final)
+with no single place to judge them. This writes ops/loop/control/review_queue.md
+(gitignored live state): per waiting slug the needauth file path (the image to
+open), the last gate record's verdict and numbers from its manifest, and the
+exact `lw_pipeline approve` / `reject` commands, so the operator can work the
+queue in one sitting. Read-only on images and manifests; refresh the state
+first with `python tools/lw_pipeline.py scan`.
+
+    python tools/lw_review_queue.py [--state P] [--images D] [--out P]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+STATE = REPO / "ops" / "runtime" / "pipeline_state.json"
+IMAGES = REPO / "images"
+OUT = REPO / "ops" / "loop" / "control" / "review_queue.md"
+METRICS = ("lap_ratio", "halo_pct", "band_delta", "msssim", "lpips")
+
+
+def _last_audit(folder: Path) -> dict | None:
+    try:
+        man = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    for t in reversed(man.get("transitions") or []):
+        if isinstance(t, dict) and isinstance(t.get("audit"), dict) and t["audit"].get("gate"):
+            return t["audit"]
+    return None
+
+
+def _fmt(v):
+    return f"{v:.4g}" if isinstance(v, float) else str(v)
+
+
+def _numbers(audit: dict) -> str:
+    metrics = audit.get("metrics") or (audit.get("g1") or {}).get("metrics") or {}
+    parts = [f"{k} {_fmt(metrics[k])}" for k in METRICS if k in metrics]
+    if isinstance(audit.get("g2"), dict):
+        parts.append(f"g2 {audit['g2'].get('verdict')}")
+    reasons = audit.get("reasons") or []
+    if reasons:
+        parts.append("reasons: " + "; ".join(str(r) for r in reasons)[:200])
+    return ", ".join(parts)
+
+
+def waiting_rows(state_path: Path = STATE, images: Path = IMAGES) -> list[dict]:
+    """One row per NEEDAUTH slug, sorted by stage then slug."""
+    doc = json.loads(Path(state_path).read_text(encoding="utf-8"))
+    rows = []
+    for slug, img in sorted((doc.get("images") or {}).items()):
+        if not isinstance(img, dict) or img.get("substate") != "NEEDAUTH":
+            continue
+        folder = Path(images) / str(img.get("stage_folder")) / slug
+        names = [f.get("name", "") for f in img.get("files") or [] if isinstance(f, dict)]
+        thumb = next((n for n in names if "needauth" in n), "")
+        audit = _last_audit(folder)
+        rows.append({
+            "slug": slug, "state": str(img.get("state")),
+            "thumb": f"images/{img.get('stage_folder')}/{slug}/{thumb}" if thumb else "",
+            "gate": audit.get("gate") if audit else "",
+            "verdict": audit.get("verdict") if audit else "no gate record",
+            "numbers": _numbers(audit) if audit else ""})
+    rows.sort(key=lambda r: (r["state"], r["slug"]))
+    return rows
+
+
+def render(rows: list[dict], generated: str) -> str:
+    lines = ["# LW review queue - slugs waiting for approval", "",
+             f"State scanned: {generated}. Waiting: {len(rows)}.",
+             "Open the image, then run the approve or reject line. Refresh: "
+             "`python tools/lw_pipeline.py scan` then `python tools/lw_review_queue.py`.", ""]
+    stage = None
+    for r in rows:
+        if r["state"] != stage:
+            stage = r["state"]
+            count = sum(1 for x in rows if x["state"] == stage)
+            lines += [f"## {stage} ({count})", ""]
+        lines += [f"### {r['slug']}",
+                  f"- image: {r['thumb'] or 'no needauth file listed'}",
+                  f"- gate: {r['gate'] or '-'} {r['verdict']}"
+                  + (f" ({r['numbers']})" if r["numbers"] else ""),
+                  f"- approve: `python tools/lw_pipeline.py approve {r['slug']}`",
+                  f"- reject: `python tools/lw_pipeline.py reject {r['slug']} --note \"...\"`",
+                  ""]
+    text = "\n".join(lines)
+    return text.encode("ascii", "replace").decode("ascii")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="lw_review_queue.py")
+    ap.add_argument("--state", default=str(STATE))
+    ap.add_argument("--images", default=str(IMAGES))
+    ap.add_argument("--out", default=str(OUT))
+    args = ap.parse_args(argv)
+    try:
+        generated = json.loads(Path(args.state).read_text(encoding="utf-8")).get("generated_ts")
+        rows = waiting_rows(Path(args.state), Path(args.images))
+    except (OSError, ValueError) as exc:
+        print(f"review queue: state unreadable ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_bytes(render(rows, str(generated)).encode("ascii"))
+    tmp.replace(out)
+    print(f"review queue: {len(rows)} waiting -> {out.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

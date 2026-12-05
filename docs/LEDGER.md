@@ -31,6 +31,20 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+402. DONE **2026-12-04 (MAIN ORDER 2026-12-04-2105 fleet insights W49, 4 items; responder-authored).**
+   Note sha256 95d6a870df8c4f0a9a670ead04dee4e99265b4e6552516340dc236c922f3ce5c, MAIN provenance MATCH (re-verified).
+   W49-1: lw_kit_adopt times each step (timed/steps_summary: verify, copy, tests; closeout suite, commit); the
+   responder prepends verify-bundle, writes ops/runtime/inbox_responder/adoption_steps.json, the child's progress row
+   and a " | adoption steps ...; slowest <step> <s>" suffix on the usage-row note label (rollout-claim stem match,
+   note_class and run_kind pinned unchanged by test). W49-2: answers_owed also lists every ANSWER whose bytes are
+   missing at its destination inbox by sha256; ops/answers_superseded.json retires the 3 (kit v28/v30/v31 ORDER
+   answers); --answers-owed reads 0 (3 with the file withheld). W49-3: closeout re-stamps the hand-off KIT line from
+   the committed version and stages it; live KIT line v33 -> v35. W49-4: tools/lw_review_queue.py writes
+   ops/loop/control/review_queue.md: 216 waiting (148 first, 65 final, 3 clean) with image path, last gate and
+   approve/reject lines; queue < 100 is the operator's approvals (ROADMAP W49-QUEUE, hand-off W49-QUEUE).
+   Tests: test_lw_kit_adopt_w49 (7), test_responder_adoption_steps (4), test_responder_answers_missing_at_dest (5),
+   test_lw_review_queue (4).
+
 401. DONE **2026-12-04 (MAIN ORDER 2026-12-03-1915 FLEET-KIT v35 cumulative adopted; nightly Maint-KitRollout run).**
    ORDER sha256 f55eb788af4bbe9b059f66d5537c96d626c90e557e4ae5047b02de780f8e9a73 (10399 B) MATCH MAIN outbox (verify_main
    True). ops/fleet_kit/ held v35 bytes from a prior partial run at start (all 26 files equal the bundle by sha256; the
