@@ -31,6 +31,14 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+403. DONE **2026-12-04 (Session 102 / inbox responder 236 /done: wrap of the W49 ORDER; docs-only).**
+   Work commit 18456be (LEDGER 402) pushed by the responder; ANSWER 2026-12-04-2126 reached 1/1. CI-101 closed:
+   session-101 tip 4689ba5 ci 46349711067 + fleet-identity-guard 46349711014 success, and e5c6088 (kit v35) ci
+   47314893673 + codeql 47314893685 success, read back via gh run list. Pre-flight: ruff clean, drift_guard 0
+   breaches; work-commit suite exit 0, 4845 passed, 20 skipped. Worktree reap: 0 removed, 0 kept, 0 listed.
+   No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since 2026-11-17. Board render
+   skipped (operator order 2026-11-17). Hand-off carries every session-101 item plus W49-QUEUE.
+
 402. DONE **2026-12-04 (MAIN ORDER 2026-12-04-2105 fleet insights W49, 4 items; responder-authored).**
    Note sha256 95d6a870df8c4f0a9a670ead04dee4e99265b4e6552516340dc236c922f3ce5c, MAIN provenance MATCH (re-verified).
    W49-1: lw_kit_adopt times each step (timed/steps_summary: verify, copy, tests; closeout suite, commit); the
@@ -336,44 +344,4 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    success (read back via gh run list --branch main). Pre-flight: ruff clean, drift_guard 0 breaches, --lf via the suite
    gate. Scheduled task LW-Cutover-E read Disabled (expected, already in the hand-off context). Every other CHECKLIST
    item carried verbatim; CI-98 added for this push.
-
-383. DONE **2026-11-16 (session 97: wallpaper folder rebuilt from cleaning-done; no repo code change, docs-only).**
-   The desktop wallpaper folder <account>\Pictures (the LW-Wallpaper scheduled task runs tools\lw_wallpaper_rotate.py
-   tick every 3 min, reads only the root, shuffles and shows each image once per cycle; the Windows slideshow stays off)
-   was rebuilt. Before: 565 root images plus 136 in the _needauth_hold subfolder. 327 <slug>_cleandone.png were added from
-   images\4.Cleaning Done; the other 242 were already in the root, byte-identical. 295 uncleaned root duplicates
-   (_cleaninitial and ref_*_cleanup) and the 136 held candidates (each has an identical copy in images\1.First Pass
-   Scratch) went to the Recycle Bin: 431 files, 0 failures. After: 597 images in the root, 0 in subfolders, 0 sha256
-   duplicates, 0 pHash near-duplicates; the task is Ready and the rotator cycle holds all 597. OPEN: WALLPAPER-SYNC - no
-   LW tool copies newly cleaned images into the wallpaper folder; build one TDD (rotator subcommand or a cleaning-done
-   promotion step: copy <slug>_cleandone.png, Recycle-Bin the slug's uncleaned copy, dedupe sha256 + pHash). The MAIN
-   ORDER 2026-11-16-2005 note is carried as MAIN-ORDER-2005 for the next session to verify and close; this /done
-   did not act on it or mark it seen, the PT5M responder worked it concurrently and marked it seen (LEDGER 381, 382).
-   CI-96 was closed by that responder wrap; read back again here (5bf0dcb ci 43924762164 failure, e76f1fc ci
-   43999028949 success). Pre-flight --lf via suite gate: 4689 passed, 19 skipped, 1 setup/teardown error in
-   tests/test_usm_fidelity_probe.py (passes 8/8 alone; load flake, watch).
-
-382. DONE **2026-11-16 (session 97 wrap: CI-96 closed, DEPBRANCH-D4 opened; docs-only).**
-   CI-96: the session 96 tip 5bf0dcb went red (ci 43804112760 and 43924762164, ModuleNotFoundError scipy in the veil
-   pass4 tests); fixed by cd939e6 (LEDGER 381); e76f1fc ci 43999028949 + nightly 43999056088 success (read back via gh
-   run list). Pre-flight: ruff clean, drift_guard 0 breaches, --lf via suite gate 1 passed. Inbox ORDER 2026-11-16-2005
-   marked seen. Open: DEPBRANCH-D4 (operator delete/keep of origin dependabot/pip/pip-39ed8bde91). Next: FINAL-PASS.
-
-381. DONE **2026-11-16 (MAIN ORDER 2026-11-16-2005 github refresh; responder-authored).**
-   ORDER sha256 73cea377124580e819d98672c289655a1475056609ca66f88c656c9158c3789f MATCH MAIN outbox (3825 B). Item 3:
-   cd939e6 scipy==1.18.1 hash-pinned in requirements.txt (cv-lane pin; tests/test_requirements_scipy.py, 2/4 fail on the
-   old file). Item 4 path B: 9e6e10c ruff 0.17.5 (PR 9), d70d81e codeql-action 4.39.3 (PR 8); both PRs closed with
-   'Applied locally as <sha>; closing.' and their dependabot/* branches deleted. Item 1: e76f1fc README rewrite, 4 badges
-   HTTP 200, all repo-relative links resolve. Item 2 NA (ISSUE_TEMPLATE exists). Item 5: LW opts in to the status board;
-   kit v32 not yet in the inbox (tree on v31). Suite via gate: exit 0, 4689 passed, 20 skipped. Pushed 5bf0dcb..e76f1fc;
-   ci push 43999028949 success, nightly dispatch 43999056088 success (gh run watch rc 0). Left: dependabot/pip/pip-39ed8bde91
-   (closed PR 7) still on origin - a deletion, DRAFT (D4).
-
-380. DONE **2026-11-15 (session 96 wrap: CI-95, FIRSTPASS-HOLDS, GALLERYDL-CONFIG closed; docs-only).**
-   CI-95: 2fbefc2 ci 43729919039 success (read back via gh run list before the session 96 push). FIRSTPASS-HOLDS: the
-   4 alphacoders aspect holds approved and advanced to cleaning in c14f1fc (LEDGER 379). GALLERYDL-CONFIG restored
-   (LEDGER 378). Session 96 shipped the DA logo veil from purchased clean pairs (LEDGER 370-377) and the operator's
-   70-slug approval (LEDGER 379); kit v31 (323641d, LEDGER 378). Open: KITROLL-RACE - the v31 04:00 auto-roll starved
-   31 min for suite memory admission and KITROLL-RESPONDER-RACE recurred; report to MAIN within the outbound cap.
-   Next: CI-96, FINAL-PASS on the ~70 approved slugs, CLEAN-REST (22 cleaning-scratch slugs).
 

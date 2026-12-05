@@ -79,6 +79,13 @@ The live queue is now the channel, not the gates. In priority order:
 
 ---
 
+## PREVIOUS SESSION (2026-12-04, session 102 / inbox responder 236) - MAIN ORDER W49 fleet insights (LEDGER 402-403)
+
+18456be shipped LW-W49-1..4 (adoption step times, answers missing at destination + ops/answers_superseded.json,
+KIT line restamp, tools/lw_review_queue.py -> ops/loop/control/review_queue.md, 216 waiting). ANSWER
+2026-12-04-2126 reached 1/1. CI-101 closed (4689ba5 ci 46349711067 success). Open: W49-QUEUE (operator approvals
+to < 100), plus every session-101 carry. Do NOT redo: LW-W49-1..4 (18456be).
+
 ## PREVIOUS SESSION (2026-11-29, session 101) - W48 ORDER, wallpaper sync, degraded final pass (LEDGER 391-399)
 
 Commits 8a08d11..00b7397 (15) pushed in one /done push with the wrap. Closed: CI-100, POPUP-FIX 872ee17, ANSWERS-OWED

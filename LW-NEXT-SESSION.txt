@@ -1,9 +1,9 @@
 NEXT SESSION
 ------------
-SESSION: 102
-KIT: v35 (ops/fleet_kit/MANIFEST.json)
+SESSION: 103
 ANSWERS OWED: 0
-Task: CI-101 read first, then OPERATOR-CALLS (batched ask), KITROLL-RACE LW-side fix (TDD), DEPENDABOT-10-11 path B, LW-3-SCHED read-back after 2026-12-05, FACE-BRINGUP, and every remaining item in order.
+KIT: v35 (ops/fleet_kit/MANIFEST.json)
+Task: CI-102 read first, then OPERATOR-CALLS (batched ask), KITROLL-RACE LW-side fix (TDD), DEPENDABOT-10-11 path B, LW-3-SCHED read-back after 2026-12-05, FACE-BRINGUP, and every remaining item in order.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live
   state before acting: schtasks LW-* state (incl. LW-PipelineBuild), LW Monitor :8901, IOPaint :8080, tailscale
@@ -16,12 +16,12 @@ Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LE
   min (LEDGER 366); its children COMMIT in this tree, so check its progress file before
   editing shared files. Headless child PATH is sanitized by lw_headless_env.sane_path
   (b7ce5df, LEDGER 365). Kill: HALT file or delete the proxy user variable. MAIN notes carry
-  operator authority after a sha256 check against MAIN's outbox. Session 101 work: LEDGER 391-399.
+  operator authority after a sha256 check against MAIN's outbox. Session 101 work: LEDGER 391-399; session 102 (responder 236, MAIN ORDER W49): LEDGER 402-403.
   Purchased clean originals sit at <console-drops> (never write a home path). Operator: no manual
   IOPaint by hand. Never put a 64-hex digest here.
-Acceptance: CI-101 read; operator calls asked (one batched ask, generated block below); KITROLL-RACE LW fix shipped TDD or carried with a reason; every other checklist item acted on or carried with a reason.
+Acceptance: CI-102 read; operator calls asked (one batched ask, generated block below); KITROLL-RACE LW fix shipped TDD or carried with a reason; every other checklist item acted on or carried with a reason.
 CHECKLIST:
-  - CI-101: Read CI on the session 101 final /done push tip (gh run list --branch main), pending at write time; first push 03770a8 ci 46348953351 + codeql 46348953327 + fleet-identity-guard 46348953361 success. CI-100 closed: 5916128 ci 46250522443 + codeql 46250522574 + fleet-identity-guard 46250522457 success
+  - CI-102: Read CI on the session 102 /done push tip (gh run list --branch main), pending at write time; work commit 18456be fleet-identity-guard 47473267011 success, ci 47473267033 + codeql 47473267114 in progress at write time. CI-101 closed: 4689ba5 ci 46349711067 + fleet-identity-guard 46349711014 success; e5c6088 ci 47314893673 + codeql 47314893685 success
   - OPERATOR-CALLS: One batched operator ask (generated task decision.s101-operator-calls below): --allow-ladder yes/no on the 9 ADR-009-held slugs (see CLEAN-REST), E-ROOT-D4, and the approval queues (148 first-pass, 65 final, cleaning submissions). Record the answers, write ops/runtime/s101-operator-calls.ok, then act on each
   - KITROLL-RACE: REPORTED to MAIN 2026-11-29 (FIX note 2026-11-29-2042, reached 1/1, LEDGER 393); remaining: the LW-side answer-race fix, TDD in tools/lw_inbox_responder.py (roll claim vs responder tick); reopen the kit side on a MAIN reply
   - DEPENDABOT-10-11: Dependabot PRs 10 (pip group, 3 updates) and 11 (github-actions group, 2 updates) are OPEN on GitHub (seen at session 101 /done); path B only: re-apply each bump locally as an operator commit via fleet_gitlock, push, close the PR with a one-line reason (LEDGER 338)
@@ -45,6 +45,11 @@ Parked: not open; each line names its reopen event - move it back into CHECKLIST
   - R5c: Run R5c DINOv2 layer-12 check once a fresh IOPaint hand capture exists (G1.lpips alternative exhausted, LEDGER 277; newest capture still 2026-08-22); PARKED 2026-11-14 (MAIN ORDER 2026-11-14-0935 item 3); REOPEN ON: a fresh IOPaint hand capture newer than 2026-08-22
   - REVIEW-DRIVER: (REPO-REVIEW-DRIVER) DEAD - ops/loop/control/progress/repo-review.json reads failed, "abandoned: marked by MAIN cleanup 2026-10-10" at 25 pct; finish by hand or relaunch from docs/REPO_REVIEW_PLAN_2026-10-08.md and send its result in the next batched MAIN ANSWER (LEDGER 292); PARKED 2026-11-14 (MAIN ORDER 2026-11-14-0935 item 3); REOPEN ON: a MAIN note or operator ask for the repo-review result
 Carried forward:
+  - Session 102 (inbox responder 236) /done: MAIN ORDER 2026-12-04-2105 W49 fleet insights done in 18456be (LW-W49-1..4,
+    LEDGER 402); ANSWER 2026-12-04-2126 reached 1/1. CI-101 closed (4689ba5 ci 46349711067 success). Pre-flight: ruff
+    clean, drift_guard 0 breaches; work-commit suite 4845 passed 20 skipped. Worktree reap: reap applied: 0 removed,
+    0 kept, 0 listed (base main). No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since
+    2026-11-17. Board render skipped (operator order 2026-11-17). LEDGER 403. CI for this push: pending (CI-102).
   - Session 101 (interactive) /done: W48 ORDER close-out + POPUP-FIX + WALLPAPER-SYNC + LW-3-SCHED + degraded final
     pass + cleaning pass (LEDGER 391-399). One /done push carried 8a08d11..00b7397 and the wrap. Inbox 4 session-start
     notes handled, marked seen (0 unread of 687). Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base main).
@@ -168,7 +173,9 @@ Carried forward:
     Notepad window (ahk_mode.txt=dry, title LW-LOOP-DRYRUN) with paired lines in
     ops/runtime/bridge/sends.jsonl - needs an attended desktop. P1-8 report_fact: MAIN
     0020 "later". lw_ops_tasks.py stays tree-local (the P0-1 gate is still open).
-Do NOT redo: session 101 - POPUP-FIX (872ee17), ANSWERS-OWED (275487e, --answers-owed 0), KIT-LINE (486eed8),
+Do NOT redo: session 102 - LW-W49-1 step times, LW-W49-2 answers missing at destination + ops/answers_superseded.json,
+  LW-W49-3 KIT restamp, LW-W49-4 review page (18456be, LEDGER 402), CI-101 - read back via git log on main and gh run list.
+  session 101 - POPUP-FIX (872ee17), ANSWERS-OWED (275487e, --answers-owed 0), KIT-LINE (486eed8),
   WALLPAPER-SYNC tool + live apply (b037876 4b9adc2, LEDGER 394/395), LW-PipelineBuild registration (a63a276), KITROLL-RACE
   report to MAIN (LEDGER 393), degraded final pass (fb50c6f f218afa, LEDGER 397/398, 65 submitted), cleaning pass
   (5d3ae80, LEDGER 396), CI-100 (5916128 ci 46250522443 success) - read back via git log on main, LEDGER 391-399 and gh run list.
@@ -214,29 +221,30 @@ Operator asks (generated by tools/lw_ops_tasks.py from the open-task log; do not
   - vote.r4-ab vote/r4-ab: R4 blind A/B anime-lama vs LaMa ready but unvoted (0/19 at 2026-10-12; LEDGER 277)
       steps: 1) Start LW Monitor, open http://127.0.0.1:8901/ab, vote all 19 slugs, press Finish
       open first: Browser > http://127.0.0.1:8901/ab
-      last check: not done (13395 tries)
+      last check: not done (14813 tries)
       close: python tools/lw_ops_tasks.py done vote.r4-ab (closes only when its check passes)
   - visual.readback-2237-statusline visual/readback-2237-statusline: READBACK-2237 status-line half unverified since session 68 (LEDGER 289): acct2 status line must show and no [Legion] line
       steps: 1) Open a Claude session on account 2 and look at the status line; tell the next session 'readback 2237 ok' (it writes ops/runtime/readback-2237.ok) or describe what you see
       open first: Claude Code terminal (account 2) > status line
-      last check: not done (13395 tries)
+      last check: not done (14813 tries)
       close: python tools/lw_ops_tasks.py done visual.readback-2237-statusline (closes only when its check passes)
   - decision.d4-tag-archive decision/d4-tag-archive: D4 deletion floor: delete-or-keep the local-only tag archive/mig-1-v6-wip (abandoned MIG-1 v6 WIP b29005e, not reachable from main, never pushed; LEDGER 327)
       steps: 1) Tell the next session 'delete tag' (it runs git tag -d archive/mig-1-v6-wip) or 'keep tag' (it writes ops/runtime/d4-tag-archive-keep.ok)
       open first: Claude Code session > reply 'delete tag' or 'keep tag'
-      last check: not done (11651 tries)
+      last check: not done (13069 tries)
       close: python tools/lw_ops_tasks.py done decision.d4-tag-archive (closes only when its check passes)
   - physical.github-social-preview physical/github-social-preview: Upload docs/assets/lw-social-preview.png at GitHub repo Settings > General > Social preview (no API for it; LEDGER 388)
       steps: 1) Open Remus3/Legion-Wallpaper Settings > General, Social preview > Edit > Upload docs/assets/lw-social-preview.png
       open first: Browser > github.com Remus3/Legion-Wallpaper/settings
-      last check: not done (3443 tries)
+      last check: not done (4861 tries)
       close: python tools/lw_ops_tasks.py done physical.github-social-preview (closes only when its check passes)
   - physical.github-support-refresh physical/github-support-refresh: Ask GitHub Support to refresh the contributors cache for Remus3/Legion-Wallpaper (sidebar still lists claude + dependabot[bot]; API shows only Remus3) and delete closed Dependabot PRs 1-9 to remove their refs (LEDGER 388)
       steps: 1) Open github.com/contact, repo Remus3/Legion-Wallpaper: request contributors cache refresh and deletion of closed Dependabot PRs 1-9; then create ops/runtime/github-support-refresh.ok
       open first: Browser > github.com/contact
-      last check: not done (3443 tries)
+      last check: not done (4861 tries)
       close: python tools/lw_ops_tasks.py done physical.github-support-refresh (closes only when its check passes)
   - decision.s101-operator-calls decision/s101-operator-calls: Batched operator calls from session 101 (LEDGER 396/398/399, E-ROOT-D4): ADR-009 ladder ruling, E: drive-root Recycle Bin, and the approval queues
       steps: 1) 1) --allow-ladder yes/no for the 9 ADR-009-held LaMa candidates: dfz5w2g dfzlox4 dfzypoo dfzypou dfzypp1 dgk8f8n image3 kayle-new-splash spirit-blossom-ahri; 2) 2) E-ROOT-D4: approve or refuse Recycle-Binning E: drive-root tmp_kr, lwkit_tmp, tmp_lwdone and ho97.txt (verified copies in the LW sidecar scratch); 3) 3) Approve/reject queues via lw_pipeline: 148 first-pass at _firstneedauth, 65 final at _finalneedauth (281-cleanup gate-fail: reject/re-run or accept), cleaning submissions (alphacoders-663779, alphacoders-706844, caitlyn-love-confession); 4) 4) Tell the next session your answers; it writes ops/runtime/s101-operator-calls.ok once all three are recorded
+      last check: not done (1418 tries)
       close: python tools/lw_ops_tasks.py done decision.s101-operator-calls (closes only when its check passes)
   (end operator asks)
