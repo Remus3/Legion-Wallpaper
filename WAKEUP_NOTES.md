@@ -79,6 +79,14 @@ The live queue is now the channel, not the gates. In priority order:
 
 ---
 
+## PREVIOUS SESSION (2026-12-04, session 103) - housekeeping: commit/merge/prune/push + Dependabot path B (LEDGER 404)
+
+979676b committed the session-102 /done docs left uncommitted. DEPENDABOT-10-11 path B: cd268f9 (PR 11, codeql-action
+4.39.5) and 29bc073 (PR 10, numpy 2.5.5, ruff 0.17.6, opencv-python-headless 5.1.0.95; the bot's drop of the win32
+colorama pin was NOT taken). PRs 10/11 closed after the push. Pruned 5 local branches fully merged into main
+(git branch -d); local dependabot/github_actions/github-actions-25c580fd63 (1 unmerged bot commit, 2026-10-05) kept.
+Kit v35 verified; 5 MAIN notes read and marked seen (all answered). CI-102 closed (18456be all green).
+
 ## PREVIOUS SESSION (2026-12-04, session 102 / inbox responder 236) - MAIN ORDER W49 fleet insights (LEDGER 402-403)
 
 18456be shipped LW-W49-1..4 (adoption step times, answers missing at destination + ops/answers_superseded.json,

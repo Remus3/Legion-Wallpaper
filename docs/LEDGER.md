@@ -31,6 +31,21 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+404. DONE **2026-12-04 (Session 103 /done: housekeeping push/prune/merge/commit + DEPENDABOT-10-11 path B).**
+   979676b commits the session-102 /done docs (LEDGER 403, ledger rotate 380-383, WAKEUP, hand-off) found uncommitted.
+   Path B (LEDGER 338): cd268f9 re-applies Dependabot PR 11 (codeql-action init/analyze 4.39.3 -> 4.39.5) and 29bc073
+   PR 10 (numpy 2.5.5, ruff 0.17.6, opencv-python-headless 5.1.0.95); the bot regeneration dropped the win32-only
+   colorama pin (via pytest) from the --universal lock - kept unchanged. Requirement tests 21 passed 1 skipped. Both PRs
+   closed after the push with a one-line reason. Merge: no local branch held unmerged finished work; 5 fully merged
+   branches deleted with git branch -d (fleet-kit-v7, ingest-lw-gates, ingest-lw-ops, lw/triage-wip-finish,
+   wip/inbox-responder-triage); local dependabot/github_actions/github-actions-25c580fd63 (1 bot commit 2026-10-05, its
+   PR long closed) kept - not mergeable as-is under the bot-PR rule, deletion left. fetch --prune; reap applied: 0
+   removed, 0 kept, 0 listed (base main). Kit: MANIFEST version 35, conformance + promise-probe tests 6 passed. Inbox: 5
+   MAIN notes (v34, v35, W49 ORDER) read, all answered earlier (outbox 2026-11-30-0830, 2026-12-04-0425,
+   2026-12-04-2126), marked seen: 0 unread of 692. CI-102 closed: 18456be ci 47473267033 + codeql 47473267114 +
+   fleet-identity-guard 47473267011 success. Pre-flight: ruff clean, drift_guard 0 breaches; the --lf cache was stale
+   (names deleted files), so the binding gate full suite is the graded run.
+
 403. DONE **2026-12-04 (Session 102 / inbox responder 236 /done: wrap of the W49 ORDER; docs-only).**
    Work commit 18456be (LEDGER 402) pushed by the responder; ANSWER 2026-12-04-2126 reached 1/1. CI-101 closed:
    session-101 tip 4689ba5 ci 46349711067 + fleet-identity-guard 46349711014 success, and e5c6088 (kit v35) ci
@@ -338,10 +353,4 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    paths (planted/innocent arms), scratch_root and fleet_lanes.worktree_path derived under <sidecar>/LW.
    RED first (7 failed), then green; the sweep caught a comment in lw_paths.py mid-build (arm binds).
    Kit part (lane worktree fallback, child TEMP/TMP) is MAIN's E-ROOT-KIT; ops/fleet_kit untouched.
-
-384. DONE **2026-11-16 (session 98: interactive /done only; docs-only).** The operator typed /done at session start;
-   no code, data or runtime change. CI-97 closed: the session 97 interactive /done push tip fb9c2b0 ran ci 44001876893
-   success (read back via gh run list --branch main). Pre-flight: ruff clean, drift_guard 0 breaches, --lf via the suite
-   gate. Scheduled task LW-Cutover-E read Disabled (expected, already in the hand-off context). Every other CHECKLIST
-   item carried verbatim; CI-98 added for this push.
 
