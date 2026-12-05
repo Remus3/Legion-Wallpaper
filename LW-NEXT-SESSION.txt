@@ -1,8 +1,8 @@
 NEXT SESSION
 ------------
 SESSION: 104
+KIT: v36 (ops/fleet_kit/MANIFEST.json)
 ANSWERS OWED: 0
-KIT: v35 (ops/fleet_kit/MANIFEST.json)
 Task: CI-103 read first, then OPERATOR-CALLS (batched ask), KITROLL-RACE LW-side fix (TDD), LW-3-SCHED read-back after 2026-12-05, FACE-BRINGUP, and every remaining item in order.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live

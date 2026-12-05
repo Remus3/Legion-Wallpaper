@@ -406,6 +406,17 @@ v35 (ROLLOUT-MEM-ADMIT + LW FIX 2042; MAIN ruling 2026-12-03-rollout-mem-admit):
   need vs now in the wait line, free_commit_mb on every row.
 - fleet_inbox (GT-CLASSIFY-DEFECT): hop() reads `HOP: <n>` anywhere on a line.
 
+v36 (KIT-QUIET-WINDOW, ruling 2026-12-04-w49-ss-quiet-window; Fleet Insights W49):
+- spawn refuses (code "quiet-window") a NEW kind build run while
+  ~/.fleet/quiet_window.json {"owner","start","end","reason"} is active
+  (quiet_window / check_quiet_window): owner on lanes.json
+  quiet_window_owners, at most 3 h, ending by 03:55 local, start at most 24 h
+  ahead, at most 3 armed nights per owner per 7 days. Fail open: a bad or
+  expired file is no window (logged once). Exempt: other kinds, a FIX note,
+  the kit rollout adoption, the owner tree. Refusals: quiet_window_log.jsonl,
+  pause row reason quiet, status refused.
+- fleet_statusline: BUSYnn at 8 or more live Claude sessions (tokens state busy).
+
 Pure stdlib. No machine path, account id or repo name appears in this file.
 """
 
@@ -425,7 +436,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-KIT_VERSION = 35
+KIT_VERSION = 36
 KIT_PATCH = 0
 TMPDIR_ENV = "CLAUDE_CODE_TMPDIR"  # v22: headless child temp root (sidecar)
 SCRATCH_ENV = "FLEET_SCRATCH"  # v33 E-ROOT-KIT K2: a headless run's scratch dir (sidecar)
@@ -3025,6 +3036,139 @@ def check_rollout_claim(code, note, kind, now=None):
                       f"for {code}; its adoption run answers it", code=ROLLOUT_CLAIM_CODE)
 
 
+QUIET_CODE = "quiet-window"  # v36 KIT-QUIET-WINDOW
+QUIET_ENV = "FLEET_QUIET_WINDOW"
+QUIET_NAME = "quiet_window.json"
+QUIET_LOG_NAME = "quiet_window_log.jsonl"
+QUIET_MAX_S = 3 * 3600
+QUIET_END_BY = (3, 55)  # local; Maint-KitRollout 04:00-04:50 is never inside a window
+QUIET_AHEAD_S = 24 * 3600
+QUIET_NIGHTS = 3  # armed nights per owner per rolling 7 days
+QUIET_NIGHTS_S = 7 * 86400
+
+
+def quiet_path(environ=None):
+    """~/.fleet/quiet_window.json; FLEET_QUIET_WINDOW names another file (named
+    empty = no file). Under pytest with the variable unset: None (no window)."""
+    env = os.environ if environ is None else environ
+    if QUIET_ENV in env:
+        v = (env.get(QUIET_ENV) or "").strip().strip('"')
+        return Path(v) if v else None
+    if env.get("PYTEST_CURRENT_TEST"):
+        return None
+    return Path.home() / ".fleet" / QUIET_NAME
+
+
+def _quiet_log(path, event, **fields):
+    line = dict({"ts": _iso(_now()), "event": event}, **fields)
+    p = Path(path).with_name(QUIET_LOG_NAME)
+    with contextlib.suppress(OSError):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="ascii", newline="\n") as fh:
+            fh.write(json.dumps(line, sort_keys=True) + "\n")
+
+
+def _quiet_log_rows(path):
+    out = []
+    with contextlib.suppress(OSError):
+        for raw in Path(path).with_name(QUIET_LOG_NAME).read_text(
+                encoding="ascii", errors="replace").splitlines():
+            with contextlib.suppress(ValueError):
+                d = json.loads(raw)
+                if isinstance(d, dict):
+                    out.append(d)
+    return out
+
+
+def quiet_window(now=None, path=None, owners=None):
+    """v36 KIT-QUIET-WINDOW (ruling 2026-12-04-w49-ss-quiet-window): the active
+    window as {"owner", "start", "end", "reason"} (epochs), or None. Fail open:
+    a missing, unreadable, invalid, expired, not-yet-started or out-of-bounds file
+    is no window; a bad file is logged once per content (quiet_window_log.jsonl).
+    Bounds: owner on lanes.json quiet_window_owners; end - start <= 3 h; end at
+    or before 03:55 local; start at most 24 h ahead; at most 3 armed nights per
+    owner per rolling 7 days (each night recorded once, event "armed")."""
+    now = _now() if now is None else now
+    p = quiet_path() if path is None else Path(path)
+    if p is None or not p.is_file():
+        return None
+    try:
+        raw = p.read_bytes()
+    except OSError:
+        return None
+    digest = hashlib.sha256(raw).hexdigest()[:16]
+    rows = _quiet_log_rows(p)
+
+    def bad(why):
+        if not any(r.get("event") == "invalid" and r.get("sha") == digest for r in rows):
+            _quiet_log(p, "invalid", sha=digest, why=why)
+    try:
+        doc = json.loads(raw.decode("ascii"))
+    except (ValueError, UnicodeError):
+        return bad("not ASCII JSON")
+    if not isinstance(doc, dict):
+        return bad("not a JSON object")
+    owner = str(doc.get("owner") or "").strip().upper()
+    if owners is None:
+        owners = _lanes().quiet_window_owners()
+    if owner not in owners:
+        return bad(f"owner {owner[:8]!r} not in quiet_window_owners")
+    try:
+        start, end = _epoch_of(str(doc.get("start"))), _epoch_of(str(doc.get("end")))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return bad("start/end not ISO times")
+    if not start < end:
+        return bad("end not after start")
+    if end - start > QUIET_MAX_S:
+        return bad("longer than 3 h")
+    e = time.localtime(end)
+    if (e.tm_hour, e.tm_min) > QUIET_END_BY or (e.tm_hour, e.tm_min) == QUIET_END_BY and e.tm_sec:
+        return bad("ends after 03:55 local")
+    if start - now > QUIET_AHEAD_S:
+        return bad("starts more than 24 h ahead")
+    if not start <= now < end:
+        return None  # not yet, or expired by its own end time
+    nights = {r.get("start") for r in rows if r.get("event") == "armed"
+              and r.get("owner") == owner and isinstance(r.get("start"), (int, float))
+              and start - QUIET_NIGHTS_S < r["start"] <= start}
+    if start not in nights:
+        if len(nights) >= QUIET_NIGHTS:
+            return bad(f"over {QUIET_NIGHTS} armed nights in 7 days")
+        _quiet_log(p, "armed", owner=owner, start=start, end=end)
+    return {"owner": owner, "start": start, "end": end,
+            "reason": str(doc.get("reason") or "")[:120]}
+
+
+def check_quiet_window(root, code, note, kind, budget=None, now=None, path=None, owners=None):
+    """v36: inside an active quiet window a NEW kind build (lane) spawn refuses,
+    code "quiet-window" - logged (event "refused"), a pause row (reason quiet),
+    status refused. Exempt: every other kind (order carrying a FIX included),
+    the kit rollout adoption (note "kit-rollout v<n>"), a note naming a FIX, and
+    the owner tree's own runs. In-flight runs are never touched (this runs only
+    before a start). Never raises anything but Refused."""
+    if kind != "build":
+        return
+    label = str(note or "")
+    if label.startswith("kit-rollout") or re.search(r"(^|[^A-Za-z])FIX([^A-Za-z]|$)", label):
+        return
+    try:
+        win = quiet_window(now, path, owners)
+    except Exception:  # noqa: BLE001 - fail open: a broken flag never stops the fleet
+        win = None
+    if not win or str(code or "").upper() == win["owner"]:
+        return
+    until = time.strftime("%H:%M", time.localtime(win["end"]))
+    p = quiet_path() if path is None else Path(path)
+    if p is not None:
+        _quiet_log(p, "refused", tree=str(code), note=label[:80], owner=win["owner"],
+                   until=_iso(win["end"]))
+    with contextlib.suppress(Exception):  # a pause row never blocks
+        _lanes().note_pause(root, code, None, "quiet",
+                            f"quiet window ({win['owner']}) until {until}")
+    raise Refused(f"quiet window armed by {win['owner']} until {until} - no new lane run",
+                  code=QUIET_CODE)
+
+
 _SUITE_GATE_LOCK = threading.Lock()
 
 
@@ -3296,6 +3440,8 @@ def spawn(root, code, prompt, note="", writes_code=False, bare=False,
         check_drive_room(root, cwd, min_free_ram_mb, suite_idle)
         run_kind(note, kind)  # an unknown kind refuses before anything starts
         check_rollout_claim(code, note, kind, claim_clock() if claim_clock else None)
+        check_quiet_window(root, code, note, kind,
+                           now=claim_clock() if claim_clock else None)  # v36
         if model is None:  # v30 LANE-MODEL: the lane's default; explicit wins
             with contextlib.suppress(Exception):
                 model = _lanes().lane_model(code, slot_id, note)
