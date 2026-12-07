@@ -31,6 +31,24 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+411. DONE **2026-12-07 (Phase A shadow pre-sort of the approval queues + ADR-009 ladder-candidates page; session 104 rulings R3/R5/R1).**
+   Built TDD: tools/lw_presort.py (ecfbc37, path-hygiene fix 4281dcd) + tests/test_lw_presort.py (21 tests) + section
+   splicing in tools/lw_review_queue.py (marked sections survive a queue re-render). Reviewers per waiting slug:
+   integrity (needauth sha = SUBMIT sha256_out), recorded gate, gate re-run reproducing it (G1 first; G1+G2 final;
+   global-filter + passthrough identity clean), format 2560x1440 8-bit RGB PNG, ADR-008 vision flags (anat_ forces
+   flagged). FR in chunked .venv-metrics children, CREATE_NO_WINDOW. Never approves/rejects/submits/saves and never
+   writes under images/: pinned by raising lw_pipeline entry points + guarded Popen + byte/mtime snapshot; both
+   mutants (an approve call, an image touch) killed, source restored byte-exact. Final re-run reads needs-eye (not
+   FAIL) when the deband mask differs from the recorded deband_mask_pct - the in-flight band-guard edit (2c4fd32)
+   changed 105-cleanup's mask 1.0459 -> 0.9912 and turned G2 into a false FAIL in the pilot; the real run used a
+   scratch driver pinning lw_final_pass to f218afa (the submitting version). Real run 59 min (GPU shared with the
+   ComfyUI bench), intake running concurrently: 217 slugs read live - recommended 211, needs-eye 6, flagged 0
+   (first 145/3/0, clean 0/3/0, final 66/0/0). needs-eye: 3 first-pass recorded+reproduced FLAG band_delta
+   0.0504-0.0574; 3 clean passthroughs with no stage gate verdict on record. Read back:
+   ops/runtime/presort/2026-12-07.json counts above; review_queue.md top section + "Ladder candidates" section (9 slugs,
+   candidate path, verify numbers, save-working --tool lama --allow-ladder + submit --actor operator). Registered
+   nothing. Reverse if: see ruling R3 (operator approves directly, or Phase B via a new ADR).
+
 410. DONE **2026-12-07 (FACE-BRINGUP steps 1-2: ComfyUI cu128 install + 4-checkpoint face-repair bench; commit in this entry's commit).**
    INSTALL (outside the repo): ComfyUI git 237920d in a py3.12 venv, torch 2.11.0+cu128 (sm_120 OK on the RTX 5070),
    Impact Pack ae36fec + Impact Subpack b4bf952 (ultralytics 8.4.229) + ComfyUI-FBCNN c737c93, at
