@@ -79,6 +79,16 @@ The live queue is now the channel, not the gates. In priority order:
 
 ---
 
+## PREVIOUS SESSION (2026-12-07, session 104) - rulings R1-R7, intake 866, face bring-up, presort (LEDGER 405-420)
+
+Attended. Rulings doc 940abaa (R1-R7); LEDGER 405 housekeeping, 406 E-ROOT-D4, 407 KITROLL-RACE (dad944f), 408 281
+band guard, 409 dedup + intake (710 new slugs), 410/412/415/417 FACE-BRINGUP (ADR-014 Proposed, face_repair and
+eye_redraw ship false), 411/414 presort, 413 hermetic review_queue, 416 provenance, 418 adv-review blocker,
+419 review nits (74b86a4, do NOT redo), 420 test_no_identity_enters_history to the -n0 serial pass (c9f9681; it
+hung xdist beside the GPU batch). First /done attempt stopped on the review-nits agent's dirty tree; second attempt
+bound the gate and pushed 25cecca..HEAD. Still running at /done: FIRST-PASS-710 (pid 8700,
+ops/loop/control/progress/first-pass-710.json, 35 pct at 07:22). Next: see LW-NEXT-SESSION.txt CHECKLIST.
+
 ## PREVIOUS SESSION (2026-12-04, session 103) - housekeeping: commit/merge/prune/push + Dependabot path B (LEDGER 404)
 
 979676b committed the session-102 /done docs left uncommitted. DEPENDABOT-10-11 path B: cd268f9 (PR 11, codeql-action
