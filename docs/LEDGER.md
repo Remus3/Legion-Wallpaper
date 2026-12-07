@@ -31,6 +31,37 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+415. DONE **2026-12-07 (EYE-CANDIDATES + SKIN-TONE local guard: LEDGER 412 gaps (a) and (b); commit in this entry's commit).**
+   (a) FLAG LIST (ADR-008, nothing registered): docs/research/2026-12-07-bad-eye-candidates.md. Census of the 66
+   5.Final Scratch _finalinitial frames (lw_face_detect on CPU, 67 faces / 64 slugs, eye_check on 54 checkable) plus
+   direct inspection of 64 face + eye crops (no callable vision reviewer exists; lw_pipeline.py:1741-1760 is the
+   clamp/annotate boundary only). Candidates: high soraka-poster (dg8j), 224f; medium-high viego-the-king (dhawigh),
+   meramora (150 px, gate skips it); medium 221-cleanup, queen-of-the-saltwind; low 266f, ahri-khanzaa, 109-cleanup,
+   32-cleanup. Cheap gate on this set: > 4 highlights flags 4 faces = 1 strong, 1 weak, 2 stylised false positives
+   (273f, bamboo-seraphine); eye_specular_0 fires on 34/54, eye_mirror_low on 16/54 - neither separates defects.
+   FLOOR CHECK, measured live: forced face_pass (Illustrious set B, GPU mutex, scratch copies) on the 5 eye-bearing
+   candidates >= 200 px: 5/5 reverted on face_lap only (0.647-0.810), leak 0, changed 0. Raw FaceDetailer output
+   keeps every broken eye shape, only softer (denoise 0.30 preserves structure), so the 0.85 floor loses nothing
+   today; re-measure it once an eye-targeted repair exists (read face_lap minus the repaired eye region). Not changed.
+   No flag_slugs edit, no approve/reject, nothing written under images/.
+   (b) SKIN GUARD. Root cause (premise CORRECTED): the mean skin dE (lw_face_guard.skin_delta_e on skin_mask,
+   tools/lw_face_guard.py:132-154 before this change) cannot see a tone COMPRESSION - the set-A Sona edits lift
+   shadows and dim highlights with the mean held (mean dL -0.3..+0.4) - and skin_mask's hue <= 50 window drops
+   Sona's pink skin at hue 340-360 (64 pct of her cheek pixels). Set-B Sona measured within the clean set-B band on
+   every local measure tried (blurred Lab delta 2-98 pct equal to caitlyn's), so the catchable darkening is set A.
+   FIX: skin_tone_slope() = slope of block-mean dL vs block-mean input L over smooth (grad < 4 L/px), skin-like
+   (hue <= 50 or >= 320, v >= 0.2) face-box pixels, eyes excluded; FAIL below SKIN_TONE_SLOPE_MIN -0.065; the mean
+   dE arm is unchanged (it still catches ahri set A, which the wrapped mask would have diluted to 1.4-1.7). Stable
+   over block sizes /8../16 and gradient 3-4; without the smooth mask the separation is lost.
+   TDD: 5 new tests on synthetic pink-ramp fixtures (no art bytes); RED 4 failed (3 AttributeError + the guard test
+   with skin_de 0.108 and no skin_tone reason), then 27/27 green. Mutants killed: arm disabled (1 failed), hue wrap
+   removed (3 failed); restored byte-exact (sha 6a0f62e7...). REPLAY all 40 bench outputs (forced face_stage):
+   runs with no face accepted 39/40 before and after (the riven NoobAI set-A accept unchanged); runs with a skin
+   reason 4 -> 8: + the 4 Sona set-A edits (slope -0.081/-0.091/-0.095/-0.157); every other run >= -0.049; set-B
+   Sona +0.035..-0.012, not caught (indistinguishable from clean). Tier-1: fleet_suite_gate REFUSED (another live
+   agent's uncommitted tools/lw_presort.py edits), module tests run directly: face_guard + final_pass + comfy +
+   gpu_mutex_wiring + path-hygiene tests 219 passed. Ruff clean.
+
 414. DONE **2026-12-07 (PRESORT-PIN: final re-check graded against the deband mask recorded at submit time; commit in this entry's commit).**
    ROOT CAUSE (LEDGER 411): _prep_final re-derived the G2 mask with TODAY's lw_final_pass.process_array; band_guard
    (2c4fd32) shrinks that mask, so every slug submitted before it read as a mask mismatch (105-cleanup 1.0459 vs

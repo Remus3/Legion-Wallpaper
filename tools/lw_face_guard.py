@@ -25,7 +25,9 @@ violet) or skin tone (sona darkening). So:
    any is REVERTED to the input pixels. Skin tone is read on skin-like
    pixels only (SKIN_HUE_MAX etc.): the mask also covers hair and background,
    which dilutes a darkening below any threshold (bench: whole-mask dE 0.2-1.0
-   where skin-only dE reads 0.4-2.8).
+   where skin-only dE reads 0.4-2.8). A mean cannot see a tone COMPRESSION
+   (shadows lifted, highlights dimmed, mean held - the Sona darkening), so
+   skin_tone_slope adds a local measure (SKIN_TONE_SLOPE_MIN, LEDGER 415).
 3. IDENTITY - the output is composed from the input plus the accepted
    components only, so outside their union it is the input bit for bit
    (asserted, never assumed); anything FaceDetailer changed outside its own
@@ -53,6 +55,21 @@ SKIN_HUE_MAX = 50.0      # skin-like: hue <= this, SKIN_S sat band, value >= SKI
 SKIN_S = (0.08, 0.65)
 SKIN_V = 0.35
 MIN_SKIN_PX = 100
+# Local skin tone (LEDGER 415): the mean dE above is blind to a tone
+# COMPRESSION - shadows lifted and highlights dimmed with the mean held - which
+# is how the bench set-A Sona edits read darker/muddy (mean skin dE 0.57-1.31).
+# Measured instead: the slope of block-mean dL against block-mean input L over
+# smooth skin-like pixels of the face box (hue window wraps past 0 deg: Sona's
+# pink skin sits at hue 340-360, which SKIN_HUE_MAX alone drops). Bench: the 4
+# set-A Sona edits -0.081..-0.157, every other run >= -0.049.
+TONE_HUE_WRAP = 320.0    # skin-like also when hue >= this (pink/magenta skin)
+TONE_V_MIN = 0.2         # shadowed skin still counts (SKIN_V drops it)
+TONE_GRAD_MAX = 4.0      # CIE L per px, max over a 5x5 window: smooth = skin
+TONE_BLOCK_DIV = 12      # block side = face box width / this
+TONE_BLOCK_FILL = 0.3    # a block needs this share of skin pixels
+TONE_MIN_BLOCKS = 6
+TONE_EYE_DILATE = 4      # px kept clear around each eye mask
+SKIN_TONE_SLOPE_MIN = -0.065  # < this = tone compression -> FAIL
 FACE_LAP_FLOOR = 0.85    # face-crop laplacian ratio; full-frame G1 floor 0.95
 SPEC_V = 0.9             # specular: HSV value >= this and saturation <= SPEC_S
 SPEC_S = 0.3
@@ -152,6 +169,52 @@ def skin_mask(ref8, mask):
     out = np.zeros_like(m)
     out[m] = keep
     return out
+
+
+def skin_tone_slope(ref8, out8, face_mask, eye_masks, face_box):
+    """Slope of block-mean dL (out - ref) against block-mean ref L over the
+    smooth skin-like pixels of `face_box` inside `face_mask`, eyes excluded.
+    0 = tone kept (a uniform shift included); negative = shadows lifted and
+    highlights dimmed (tone compression). None when fewer than
+    TONE_MIN_BLOCKS blocks hold enough skin."""
+    from lw_final_pass import _sep_reduce
+    ref8, out8 = np.asarray(ref8), np.asarray(out8)
+    hgt, wid = ref8.shape[:2]
+    x0, y0, x1, y1 = (int(round(v)) for v in face_box)
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(wid, x1), min(hgt, y1)
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return None
+    r, o = ref8[y0:y1, x0:x1], out8[y0:y1, x0:x1]
+    sh = r.shape[:2]
+    l0 = _lab(r.reshape(-1, 3))[:, 0].reshape(sh)
+    l1 = _lab(o.reshape(-1, 3))[:, 0].reshape(sh)
+    h, s, v = (c.reshape(sh) for c in _hsv(r.reshape(-1, 3)))
+    gy, gx = np.gradient(l0)
+    m = np.asarray(face_mask, dtype=bool)[y0:y1, x0:x1].copy()
+    m &= _sep_reduce(np.hypot(gx, gy), 2, "max") < TONE_GRAD_MAX
+    m &= ((h <= SKIN_HUE_MAX) | (h >= TONE_HUE_WRAP)) & (v >= TONE_V_MIN)
+    m &= (s >= SKIN_S[0]) & (s <= SKIN_S[1])
+    for em in eye_masks:
+        e = np.asarray(em, dtype=bool)[y0:y1, x0:x1]
+        if e.any():
+            m &= ~(_sep_reduce(e.astype(np.float64), TONE_EYE_DILATE, "max") > 0.5)
+    k = max(8, (x1 - x0) // TONE_BLOCK_DIV)
+    bh, bw = sh[0] // k, sh[1] // k
+    if bh == 0 or bw == 0:
+        return None
+    mm = m[:bh * k, :bw * k].astype(np.float64)
+
+    def bsum(a):
+        return (a[:bh * k, :bw * k] * mm).reshape(bh, k, bw, k).sum(axis=(1, 3))
+    n = mm.reshape(bh, k, bw, k).sum(axis=(1, 3))
+    ok = n >= TONE_BLOCK_FILL * k * k
+    if int(ok.sum()) < TONE_MIN_BLOCKS:
+        return None
+    lb = bsum(l0)[ok] / n[ok]
+    db = bsum(l1 - l0)[ok] / n[ok]
+    if lb.std() < 1e-6:  # flat skin: nothing to compress
+        return 0.0
+    return float(np.polyfit(lb, db, 1)[0])
 
 
 # --------------------------------------------------------------------------
@@ -270,6 +333,9 @@ def guard_face_edit(ref8, out8, face_mask, eye_masks, face_box):
     de = skin_delta_e(ref8, out8, skin)
     if de > SKIN_DE_MAX:
         reasons.append(f"skin_de {de:.2f} > {SKIN_DE_MAX:g}")
+    tone = skin_tone_slope(ref8, out8, fm, eye_masks, face_box)
+    if tone is not None and tone < SKIN_TONE_SLOPE_MIN:
+        reasons.append(f"skin_tone slope {tone:+.3f} < {SKIN_TONE_SLOPE_MIN:g}")
     x0, y0, x1, y1 = _bbox(fm) if fm.any() else (int(v) for v in face_box)
     lap = laplacian_ratio(_to_gray(ref8[y0:y1, x0:x1]),
                           _to_gray(out8[y0:y1, x0:x1]))
@@ -277,7 +343,8 @@ def guard_face_edit(ref8, out8, face_mask, eye_masks, face_box):
         reasons.append(f"face_lap {lap:.3f} < {FACE_LAP_FLOOR:g}")
     return {"verdict": "FAIL" if reasons else "PASS", "reasons": reasons,
             "iris_hue_delta_deg": irises, "skin_de": round(de, 3),
-            "face_lap": round(float(lap), 4)}
+            "face_lap": round(float(lap), 4),
+            "skin_tone_slope": None if tone is None else round(tone, 4)}
 
 
 # --------------------------------------------------------------------------

@@ -214,6 +214,75 @@ def test_guard_fails_face_softening():
     assert any(r.startswith("face_lap") for r in g["reasons"])
 
 
+# ------------------------------------------------- local skin tone (Sona case)
+def _pink_ramp_face(hue=350.0):
+    """Smooth pink skin (hue past 320, i.e. across the 0-deg wrap) shaded
+    from shadow (v 0.40) on the left to highlight (v 0.90) on the right -
+    the Sona skin of the bench: lit by blue rim light, hue 340-360."""
+    img = _face_img().astype(np.float64)
+    x0, y0, x1, y1 = (int(v) for v in FACE)
+    for i, x in enumerate(range(x0, x1)):
+        img[y0:y1, x] = _hsv_rgb(hue, 0.30, 0.40 + 0.50 * i / (x1 - x0 - 1))
+    return np.clip(img, 0, 255).astype(np.uint8)
+
+
+def _tone_compress(ref, k=0.70):
+    """Shadows lifted, highlights dimmed around the face mean - the bench
+    set-A Sona edit: mean colour ~unchanged, the face reads muddy/darker."""
+    out = ref.astype(np.float64)
+    x0, y0, x1, y1 = (int(v) for v in FACE)
+    crop = out[y0:y1, x0:x1]
+    mean = crop.reshape(-1, 3).mean(axis=0)
+    out[y0:y1, x0:x1] = mean + k * (crop - mean)
+    return np.clip(np.round(out), 0, 255).astype(np.uint8)
+
+
+def test_skin_tone_slope_zero_for_identity_and_uniform_shift():
+    ref = _pink_ramp_face()
+    m = _face_mask()
+    assert fg.skin_tone_slope(ref, ref, m, [], FACE) == pytest.approx(0.0, abs=1e-6)
+    out = ref.copy()
+    out[m] = np.clip(out[m].astype(int) + 2, 0, 255).astype(np.uint8)
+    assert abs(fg.skin_tone_slope(ref, out, m, [], FACE)) < 0.02
+
+
+def test_skin_tone_slope_reads_tone_compression_on_wrapped_pink_skin():
+    ref = _pink_ramp_face()
+    m = _face_mask()
+    out = _tone_compress(ref)
+    s = fg.skin_tone_slope(ref, out, m, [], FACE)
+    assert s is not None and s < fg.SKIN_TONE_SLOPE_MIN
+
+
+def test_guard_catches_sona_tone_compression_the_mean_de_misses():
+    """RED before the local measure: the whole-mask mean dE stays under
+    SKIN_DE_MAX (it is what LEDGER 412 left open), so only the local
+    shadow/highlight slope can fail it."""
+    ref = _pink_ramp_face()
+    m = _face_mask()
+    out = _tone_compress(ref)
+    g = fg.guard_face_edit(ref, out, m, [], FACE)
+    assert g["skin_de"] <= fg.SKIN_DE_MAX  # the old measure is blind here
+    assert any(r.startswith("skin_tone") for r in g["reasons"]), g
+    assert g["skin_tone_slope"] < fg.SKIN_TONE_SLOPE_MIN
+
+
+def test_guard_skin_tone_passes_a_clean_edit():
+    ref = _pink_ramp_face()
+    m = _face_mask()
+    rng = np.random.default_rng(7)
+    out = np.clip(ref.astype(int) + rng.integers(-1, 2, size=ref.shape),
+                  0, 255).astype(np.uint8)
+    g = fg.guard_face_edit(ref, out, m, [], FACE)
+    assert not any(r.startswith("skin_tone") for r in g["reasons"]), g
+
+
+def test_skin_tone_slope_none_when_too_few_skin_blocks():
+    ref = _face_img(skin=(40, 120, 220))  # blue: no skin-like pixels
+    m = _face_mask()
+    assert fg.skin_tone_slope(ref, _tone_compress(ref), m, [], FACE) is None
+
+
 # ---------------------------------------------------------------- face stage
 def _two_faces():
     """Two faces, two disjoint FaceDetailer mask components."""
