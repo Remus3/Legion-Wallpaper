@@ -31,6 +31,13 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+406. DONE **2026-12-07 (E-ROOT-D4 executed per session 104 ruling R2; OPERATOR-CALLS bookkeeping R7).**
+   Pre-delete re-hash of the 9 originals vs sidecar e-root-2026-11-16: 9/9 MATCH. E:\tmp_kr, E:\lwkit_tmp,
+   E:\tmp_lwdone, E:\tmp\ho97.txt sent to the Recycle Bin via Microsoft.VisualBasic.FileIO.FileSystem
+   DeleteDirectory/DeleteFile SendToRecycleBin (no unlink). Read back: E:\ listing shows none of the 4;
+   E:\tmp holds only main_inbox.txt (untouched). Wrote ops/runtime/s101-operator-calls.ok pointing at
+   docs/rulings/2026-12-07-session104-adjudication.md. Reverse if: see ruling R2.
+
 405. DONE **2026-12-07 (unattended housekeeping: CI-103, v36 inbox, LW-3-SCHED, WATCH-SWAP, KIT-PUBLIC-GIT, Cutover-E).**
    - CI-103 closed: origin/main = 25cecca (carries cd268f9 + 29bc073); ci push 2026-12-05 success, codeql + fleet-identity-guard
      success, scheduled ci 12-06/12-07 success (gh run list read back). PRs 10/11 CLOSED (gh pr list --state closed).
