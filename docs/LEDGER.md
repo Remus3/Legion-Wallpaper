@@ -31,6 +31,17 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+418. DONE **2026-12-07 (ADV-REVIEW 25cecca..HEAD: lw_presort --work-dir rmtree BLOCKER fixed; commit in this entry's commit).**
+   FINDING (skeptic-confirmed, rung 4): `lw_presort.main` ran `shutil.rmtree(work)` on the operator-typed
+   `--work-dir` itself, so a pre-existing directory and every file in it were deleted outright (no Recycle
+   Bin, FLEET-COMMON item 9); probe: a sentinel file in the handed dir was gone after a 0-slug run. Two
+   concurrent runs on the default scratch `presort/run` also swept each other's references.
+   FIX: derived references go in a fresh `tempfile.mkdtemp(prefix="run-")` dir INSIDE the handed (or default
+   scratch `presort`) dir, and only that run dir is removed. TEST: tests/test_lw_presort.py
+   test_main_never_deletes_a_preexisting_work_dir_or_its_files - RED first (FileNotFoundError on the
+   sentinel), then green; module tests 36 passed. Rest of the review: no other blocker (face_repair
+   default-off traced and run end to end; no approve/reject path; hygiene sweep clean).
+
 417. DONE **2026-12-07 (EYE-REDRAW: eye-only crop inpaint that actually redraws a broken eye, behind face_repair.eye_redraw = false; ADR-014 text updated, still Proposed; commit in this entry's commit).**
    PREMISE (LEDGER 415) VERIFIED: the face pass at 0.30 keeps broken eye shapes. Research (web, cited in
    docs/research/2026-12-07-eye-redraw.md) + 13 arms on scratch copies of the 10 FLAG candidates, Illustrious-XL v2.0,

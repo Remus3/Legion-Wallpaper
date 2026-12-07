@@ -557,3 +557,24 @@ def test_final_round_trip_mismatched_hash_same_px_needs_eye(tmp_path):
     row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
     assert row["bucket"] == "needs-eye"
     assert "mask_sha256 differs" in row["rerun"]["error"]
+
+
+# ---- work dir cleanup (adversarial review 2026-12-07) -----------------------
+def test_main_never_deletes_a_preexisting_work_dir_or_its_files(tmp_path):
+    """--work-dir is operator-typed: main() must remove only what this run
+    created, never the directory it was handed (a direct rmtree of a mistyped
+    path such as images/ is an unrecoverable delete, FLEET-COMMON item 9)."""
+    images = tmp_path / "images"
+    clean_root = tmp_path / "clean"
+    _first_slug(images)
+    work = tmp_path / "precious"
+    work.mkdir()
+    keep = work / "operator_file.png"
+    keep.write_bytes(b"irreplaceable")
+    assert ps.main(["--images", str(images), "--clean-root", str(clean_root),
+                    "--out-dir", str(tmp_path / "presort"),
+                    "--review-md", str(tmp_path / "control" / "review_queue.md"),
+                    "--work-dir", str(work), "--date", "2026-12-07"],
+                   fr_batch=_fake_fr) == 0
+    assert keep.read_bytes() == b"irreplaceable"
+    assert sorted(p.name for p in work.iterdir()) == ["operator_file.png"]

@@ -39,6 +39,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -691,7 +692,9 @@ def main(argv=None, fr_batch=None):
     ap.add_argument("--out-dir", default=str(OUT_DIR))
     ap.add_argument("--review-md", default=str(REVIEW_MD))
     ap.add_argument("--work-dir", default=None,
-                    help="derived references (default: scratch root presort/run)")
+                    help="parent of this run's derived-reference dir (a fresh "
+                         "run-* dir inside it is the only thing removed; "
+                         "default: scratch root presort)")
     ap.add_argument("--date", default=None)
     ap.add_argument("--note", default=None)
     ap.add_argument("--progress", default=None, help="item-12 progress task name")
@@ -699,7 +702,13 @@ def main(argv=None, fr_batch=None):
     args = ap.parse_args(argv)
     day = args.date or datetime.now().strftime("%Y-%m-%d")
     note = _progress_writer(args.progress, args.eta)
-    work = Path(args.work_dir) if args.work_dir else lw_paths.scratch_dir("presort") / "run"
+    # --work-dir is operator-typed: derived references go in a fresh run dir
+    # INSIDE it, and only that dir is removed - never the path handed in (a
+    # mistyped images/ would be an unrecoverable delete, FLEET-COMMON item 9),
+    # and two concurrent runs never sweep each other's references.
+    parent = Path(args.work_dir) if args.work_dir else lw_paths.scratch_dir("presort")
+    parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
     try:
         doc = presort(args.images, work, fr_batch=fr_batch, progress=note)
         ladder = ladder_rows(args.images, args.clean_root)
