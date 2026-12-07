@@ -1236,6 +1236,22 @@ def claim_answer_channel(note: str, channel: str) -> str:
     return channel
 
 
+# KITROLL-RACE (LW FIX 2026-11-29-2042 item 2, LEDGER 393): kit v35 makes
+# kit.spawn refuse ("rollout-claim") a run on a note tonight's kit rollout has
+# claimed for this tree, but the tick claimed the note's answer channel for
+# "child" (and ran the kit adoption) BEFORE that spawn, so the rollout's own
+# ANSWER was then dropped by send_answers as owned by a child that never ran.
+# The tick asks the kit's claim reader first and holds such a note: no
+# channel claim, no adoption, no spawn, no budget slot, not marked seen. A
+# claim that cannot be read is no claim (the kit's fail-open rule).
+def rollout_held(note: str) -> bool:
+    """True while the kit rollout holds a live claim on `note` for this tree."""
+    try:
+        return bool(fleet_inbox.rollout_claim_live(SELF_CODE, Path(str(note)).name))
+    except Exception:  # noqa: BLE001 - an unreadable claim never blocks a tick
+        return False
+
+
 # MAIN FIX 2026-11-27-1610: LW's kit v32 ANSWER sat in the outbox ONLY. The
 # ORDER was claimed by "child", the child wrote the outbox copy, the tick's
 # sender dropped the child-owned part, and reconcile_orders closed the row as
@@ -1909,9 +1925,13 @@ def _main(argv: list[str] | None = None) -> int:
                 acked.append((note, d))
             else:
                 mail.append(note)
+        # KITROLL-RACE: hold (never claim, spawn or mark seen) the mail tonight's
+        # kit rollout has claimed, BEFORE the budget and the RRF-2.8 claim.
+        held = [n for n in mail if rollout_held(n.name)]
+        mail = [n for n in mail if n not in held]
         capped, budget = within_budget(mail)
         ctx.update(skipped=skipped, acked=acked, mail=mail, capped=capped, budget=budget,
-                   spawned=[], outbound=[])
+                   spawned=[], outbound=[], rollout_held=[n.name for n in held])
         quiet = [n for n, _why in skipped] + [n for n, _d in acked]
         if quiet:
             confirm([n.key for n in quiet])
@@ -2030,6 +2050,8 @@ def _main(argv: list[str] | None = None) -> int:
     payload = {"new_notes": len(notes), "dry_run": args.dry_run,
                "deferred": deferred, "skipped": skips, "acked": acks, "spawned": spawned,
                "outbound": outbound, "budget": budget}
+    if ctx.get("rollout_held"):
+        payload["rollout_held"] = ctx["rollout_held"]
     if ctx.get("ledger_error"):
         payload["ledger_error"] = ctx["ledger_error"]
     if res["outcome"] == "deliver-failed" and res.get("detail"):

@@ -31,6 +31,21 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+407. DONE **2026-12-07 (KITROLL-RACE LW-side fix: responder holds rollout-claimed notes; commit in this entry's commit).**
+   ROOT CAUSE: the tick's deliver() called claim_answer_channel(note, "child") and spawn() (which runs
+   kit_adoption first) BEFORE kit v35 kit.spawn refused the run on the nightly rollout claim ("rollout-claim").
+   The "child" claim stuck with no child answer in the outbox, so the rollout's own ANSWER was dropped by
+   send_answers ("every part is owned by another channel") - the 2026-11-15/11-17 loss (FIX 2042 item 2, LEDGER 393).
+   FIX tools/lw_inbox_responder.py: rollout_held(note) wraps fleet_inbox.rollout_claim_live(SELF_CODE, name)
+   (kit v35, fail-open); deliver() removes held WORK/TRIAGE mail before within_budget and the RRF-2.8 claim:
+   no claim, no adoption, no spawn, no budget slot, not marked seen; payload key rollout_held. Siblings: the
+   only per-note spawn site is deliver() (inbox + triage both covered); ci_watchdog / lw_build_lane spawn
+   build runs (kit-exempt), not notes. TDD: 5 cases in tests/test_inbox_responder_triage.py (held ORDER,
+   held triage note, worked after claim ends, expired claim, claim on one note holds no other), 4 RED first.
+   Tier-2 suite (fleet_suite_gate + lw_suite.py): parallel 4666 passed 2 failed 19 skipped, serial 183 passed;
+   both failures are path-hygiene hits in docs/LEDGER.md 406 and docs/rulings/2026-12-07-session104-adjudication.md
+   (commits 940abaa/51ed856 by another agent), not in this change. Kit side already shipped v35; no note sent.
+
 406. DONE **2026-12-07 (E-ROOT-D4 executed per session 104 ruling R2; OPERATOR-CALLS bookkeeping R7).**
    Pre-delete re-hash of the 9 originals vs sidecar e-root-2026-11-16: 9/9 MATCH. E:\tmp_kr, E:\lwkit_tmp,
    E:\tmp_lwdone, E:\tmp\ho97.txt sent to the Recycle Bin via Microsoft.VisualBasic.FileIO.FileSystem

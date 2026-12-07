@@ -386,3 +386,76 @@ def test_the_child_prompt_names_its_reply_as_the_one_answer_channel(tmp_path):
     note = tmp_path / "2026-10-05-0706-from-MAIN-ORDER-to-LW-x.md"
     note.write_text("# From MAIN - ORDER to LW\n\nHOP: 1\n", encoding="utf-8")
     assert "ONE answer channel" in responder.spawn_prompt(note)
+
+
+# --------------------------------------------------------------------------
+# KITROLL-RACE (LW FIX 2026-11-29-2042 item 2, LEDGER 393; kit v35 rollout
+# claim). The tick claimed the note's answer channel for "child" BEFORE
+# kit.spawn refused it on the rollout claim, so the rollout's own ANSWER was
+# then dropped by the sender ("every part is owned by another channel") with
+# no child answer in the outbox to deliver. A note tonight's kit rollout has
+# claimed for LW is held by the tick: no channel claim, no adoption, no
+# spawn, not marked seen, no budget slot; once the claim ends it is worked.
+# --------------------------------------------------------------------------
+
+def _rollout_claim(monkeypatch, tmp_path, note: str, *, ahead_s: float = 3600) -> Path:
+    import time
+    claims = tmp_path / "rollout-claims"
+    claims.mkdir(exist_ok=True)
+    monkeypatch.setenv(fi.ENV_ROLLOUT_CLAIMS, str(claims))
+    path = claims / f"{responder.SELF_CODE}.json"
+    path.write_text(json.dumps({"note": note, "version": 36,
+                                "until": time.time() + ahead_s}), encoding="ascii")
+    return path
+
+
+@pytest.mark.parametrize("name", [
+    "2026-12-06-0400-from-MAIN-ORDER-to-ALL-kit-v37-adopt.md",
+    "2026-12-06-0401-from-MAIN-QUESTION-to-LW-kit-v37-unclassified.md",
+])
+def test_a_rollout_claimed_note_is_held_not_claimed_or_spawned(
+        monkeypatch, tmp_path, inbox, spawns, name):
+    _rollout_claim(monkeypatch, tmp_path, name)
+    _write(inbox, name)
+    payload = _tick(tmp_path, inbox)
+    assert spawns.calls == []
+    assert responder.answer_channel(name) is None          # the rollout may answer
+    assert payload["rollout_held"] == [name]
+    assert payload["spawned"] == []
+    assert responder.claim_answer_channel(name, "tick") == "tick"
+
+
+def test_a_held_note_is_worked_once_the_rollout_claim_ends(
+        monkeypatch, tmp_path, inbox, spawns):
+    name = "2026-12-06-0402-from-MAIN-ORDER-to-ALL-kit-v37-adopt.md"
+    claim = _rollout_claim(monkeypatch, tmp_path, name)
+    _write(inbox, name)
+    _tick(tmp_path, inbox)
+    assert spawns.calls == []
+    claim.unlink()
+    payload = _tick(tmp_path, inbox)
+    assert [c["note"] for c in spawns.calls] == [name]
+    assert responder.answer_channel(name) == "child"
+    assert payload.get("rollout_held", []) == []
+
+
+def test_an_expired_rollout_claim_holds_nothing(monkeypatch, tmp_path, inbox, spawns):
+    name = "2026-12-06-0403-from-MAIN-ORDER-to-ALL-kit-v37-adopt.md"
+    _rollout_claim(monkeypatch, tmp_path, name, ahead_s=-1)
+    _write(inbox, name)
+    _tick(tmp_path, inbox)
+    assert [c["note"] for c in spawns.calls] == [name]
+    assert responder.answer_channel(name) == "child"
+
+
+def test_a_rollout_claim_on_one_note_does_not_hold_another(
+        monkeypatch, tmp_path, inbox, spawns):
+    held = "2026-12-06-0404-from-MAIN-ORDER-to-ALL-kit-v37-adopt.md"
+    other = "2026-12-06-0405-from-MAIN-ORDER-to-LW-other-work.md"
+    _rollout_claim(monkeypatch, tmp_path, held)
+    _write(inbox, held)
+    _write(inbox, other)
+    payload = _tick(tmp_path, inbox)
+    assert [c["note"] for c in spawns.calls] == [other]
+    assert payload["rollout_held"] == [held]
+    assert responder.answer_channel(held) is None
