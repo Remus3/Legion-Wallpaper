@@ -98,6 +98,20 @@ def test_a_disabled_task_is_still_reported_as_an_anomaly_once(stub_schtasks):
     assert anomalies == ["scheduled task LW-InboxResponder is Disabled"], anomalies
 
 
+def test_cutover_e_disabled_is_expected_not_an_anomaly(stub_schtasks):
+    """LW-Cutover-E stays Disabled until the C: junction is retired (LEDGER
+    282/283/287). Reverse if: the junction is retired and the task is enabled
+    or deleted. Any OTHER disabled task is still an anomaly."""
+    stub_schtasks(
+        '"\\LW-Cutover-E","N/A","Disabled"\n'
+        '"\\LW-InboxResponder","N/A","Disabled"\n'
+    )
+    anomalies: list[str] = []
+    lines = LF._task_lines(anomalies)
+    assert anomalies == ["scheduled task LW-InboxResponder is Disabled"], anomalies
+    assert "  - LW-Cutover-E: state=Disabled (expected)" in lines, lines
+
+
 def test_no_lw_tasks_at_all_says_so_rather_than_printing_zero(stub_schtasks):
     """An empty population is reported as empty, not as a count with no rows."""
     stub_schtasks('"\\Microsoft\\Windows\\Defrag\\ScheduledDefrag","N/A","Ready"\n')

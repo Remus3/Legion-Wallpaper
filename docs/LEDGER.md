@@ -31,6 +31,19 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+405. DONE **2026-12-07 (unattended housekeeping: CI-103, v36 inbox, LW-3-SCHED, WATCH-SWAP, KIT-PUBLIC-GIT, Cutover-E).**
+   - CI-103 closed: origin/main = 25cecca (carries cd268f9 + 29bc073); ci push 2026-12-05 success, codeql + fleet-identity-guard
+     success, scheduled ci 12-06/12-07 success (gh run list read back). PRs 10/11 CLOSED (gh pr list --state closed).
+   - Inbox: both 2026-12-04-2105 MAIN notes verify_main True; v36 ORDER already answered (2026-12-05-0410, HOP 2, terminal)
+     and W49 ANSWER 2126; both byte-present in MAIN's inbox (sha256 read back, 2/2). Marked seen (694).
+   - LW-3-SCHED closed: headless_usage.jsonl kind=build note pipeline-build-slice 2026-12-05T03:39 rc 0; task Last Result 0,
+     next 2026-12-12 03:37. Landing the lane/pipeline-build-* branch stays an attended act.
+   - WATCH-SWAP: kit v36 fleet_watch.run_source still has no `prune` (tripwire green, 11 passed) - stays deferred.
+     KIT-PUBLIC-GIT: v36 has no public verify_kit_commit (only fleet_headless.verify_main) - stays waiting.
+   - Cutover-E: Disabled is expected (LEDGER 282/283/287, junction). tools/lw_facts.py EXPECTED_DISABLED now prints
+     "(expected)" instead of an anomaly; other disabled tasks still flag. Reverse if: junction retired, task enabled/deleted.
+     Tier-1: py_compile + tests/test_lw_facts_count_matches_roster.py 11 passed, ruff clean.
+
 404. DONE **2026-12-04 (Session 103 /done: housekeeping push/prune/merge/commit + DEPENDABOT-10-11 path B).**
    979676b commits the session-102 /done docs (LEDGER 403, ledger rotate 380-383, WAKEUP, hand-off) found uncommitted.
    Path B (LEDGER 338): cd268f9 re-applies Dependabot PR 11 (codeql-action init/analyze 4.39.3 -> 4.39.5) and 29bc073

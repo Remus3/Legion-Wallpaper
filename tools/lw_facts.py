@@ -199,6 +199,11 @@ def _git_lines(anomalies: list[str]) -> list[str]:
         return ["- git: probe failed"]
 
 
+# Disabled on purpose (LEDGER 282/283/287): the C: junction stays until retired.
+# Reverse if: the junction is retired and the task is enabled or deleted.
+EXPECTED_DISABLED = frozenset({"LW-Cutover-E"})
+
+
 def _task_lines(anomalies: list[str]) -> list[str]:
     """LW-* scheduled tasks via schtasks CSV (documented convention: LW-*)."""
     try:
@@ -222,8 +227,9 @@ def _task_lines(anomalies: list[str]) -> list[str]:
         roster = sorted(set(rows))
         lines = [f"- scheduled tasks ({len(roster)} LW-*):"]
         for name, state in roster:
-            lines.append(f"  - {name}: state={state}")
-            if state.lower() == "disabled":
+            expected = state.lower() == "disabled" and name in EXPECTED_DISABLED
+            lines.append(f"  - {name}: state={state}" + (" (expected)" if expected else ""))
+            if state.lower() == "disabled" and not expected:
                 anomalies.append(f"scheduled task {name} is Disabled")
         return lines
     except Exception:  # noqa: BLE001
