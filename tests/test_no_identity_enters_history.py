@@ -123,6 +123,12 @@ import tracked_corpus
 
 import pytest
 
+# Serial pass only (LEDGER 420): the history-delta scan walks the object database
+# (~55 s alone); beside a GPU batch under xdist it ran past 2.5 min, its worker
+# died and the xdist controller froze with idle workers (LEDGER 411/419).
+# -n0 serial pass, never under xdist (tools/lw_suite.py).
+pytestmark = pytest.mark.serial
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)

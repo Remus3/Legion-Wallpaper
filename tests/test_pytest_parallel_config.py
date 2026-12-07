@@ -26,6 +26,7 @@ SERIAL_FILES = (
     "test_gpu_mutex_wiring.py",
     "test_loop_lanes.py",
     "test_lw_httpd.py",
+    "test_no_identity_enters_history.py",
 )
 PLUGINS = ("pytest-xdist", "pytest-timeout")
 
