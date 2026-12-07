@@ -270,32 +270,109 @@ def _finish_first(prep, fr, audit):
             "drift": _drift(recorded, computed)}
 
 
+# The band guard (2c4fd32) shipped with a 2 px zone; lw_final_pass does not
+# record it (field gap, LEDGER 414), so a guarded record is re-derived with it.
+GUARD_ZONE_DEFAULT = 2
+
+
+def recorded_final_params(man):
+    """The lw_final_pass SAVE_WORKING params whose output was submitted (the
+    SUBMIT's sha256_in when on record), or None."""
+    want = (_last_op(man, "final", "SUBMIT") or {}).get("sha256_in")
+    for t in reversed(_window(man, "final")):
+        params = t.get("params")
+        if (t.get("op") != "SAVE_WORKING" or not isinstance(params, dict)
+                or not isinstance(params.get("deband"), dict)):
+            continue
+        if want and t.get("sha256_out") and t["sha256_out"] != want:
+            continue
+        return params
+    return None
+
+
+def mask_sha256(mask):
+    """sha256 of np.packbits(bool mask) - the mask_sha256 field contract."""
+    import hashlib
+    return hashlib.sha256(np.packbits(np.asarray(mask, dtype=bool)).tobytes()).hexdigest()
+
+
+def pinned_reference_and_mask(src, sub, params, target):
+    """The G2 baseline and the deband mask AS RECORDED at submit time.
+
+    Re-deriving the mask with today's process_array grades today's tool, not
+    the waiting bytes: band_guard (2c4fd32) shrinks the mask, so every slug
+    submitted before it read as a G2 mismatch (LEDGER 411). The raw mask is a
+    pure function of the input and the recorded radius / range_max (unchanged
+    since fb50c6f); a recorded band_guard revert removes the zone regions whose
+    waiting pixels equal the reference. The result is pinned to the recorded
+    mask_px (and mask_sha256 once recorded); a mismatch raises - the record no
+    longer describes these bytes, so the slug needs an eye.
+    """
+    deb = params["deband"]
+    if deb.get("smooth_var_thresh", finalp.SMOOTH_VAR_THRESH) != finalp.SMOOTH_VAR_THRESH:
+        raise ValueError(f"recorded smooth_var_thresh {deb['smooth_var_thresh']} is not "
+                         f"this tool's {finalp.SMOOTH_VAR_THRESH}")
+    a = np.asarray(src)
+    h, w = a.shape[:2]
+    plan = finalp.conform_plan(w, h, target)
+    rec_op = (params.get("resize") or {}).get("op")
+    if plan["op"] not in ("none", "lanczos-down") or (rec_op and rec_op != plan["op"]):
+        raise ValueError(f"resize plan {plan['op']} vs recorded {rec_op}")
+    mask = finalp.deband_mask(a, radius=int(deb.get("radius", finalp.DEBAND_RADIUS)),
+                              range_max=deb.get("range_max", finalp.RANGE_MAX))
+    if plan["op"] == "lanczos-down":
+        size = tuple(target)
+        ref8 = finalp.quantize(finalp.lanczos16(a.astype(np.float64) * 257.0, size), None)
+        mask = (finalp._resize_mask(mask, size, target[0] / w) if mask.any()
+                else np.zeros((target[1], target[0]), dtype=bool))
+    else:
+        ref8 = finalp.quantize(a.astype(np.float64) * 257.0, None)
+    if sub.shape != ref8.shape:
+        raise ValueError(f"needauth {sub.shape} vs reference {ref8.shape}")
+    guard = deb.get("band_guard") or {}
+    if guard.get("global_fallback"):
+        mask = np.zeros_like(mask)
+    elif guard.get("reverted_px") and mask.any():
+        zone = int(deb.get("guard_zone", GUARD_ZONE_DEFAULT))
+        zones = finalp._sep_reduce(mask.astype(np.float64), zone, "max") > 0.5
+        labels, n = finalp.label_regions(zones)
+        changed = (np.asarray(sub) != ref8).any(axis=2) & mask
+        keep = np.bincount(labels[changed], minlength=n + 1) > 0
+        keep[0] = False
+        mask = mask & keep[labels]
+    px = int(mask.sum())
+    rec_px = deb.get("mask_px")
+    if not _num(rec_px):
+        raise ValueError("recorded deband mask not reproducible: no mask_px on record")
+    if px != int(rec_px):
+        raise ValueError(f"recorded deband mask not reproducible from its params: "
+                         f"{px} px vs recorded {int(rec_px)}")
+    if deb.get("mask_sha256") and mask_sha256(mask) != deb["mask_sha256"]:
+        raise ValueError("recorded deband mask not reproducible: mask_sha256 differs")
+    return ref8, mask
+
+
 def _prep_final(item, audit, work):
     if audit is None or not isinstance((audit.get("g1") or {}).get("metrics"), dict):
         raise ValueError("no recorded G1+G2 to reproduce")
+    params = recorded_final_params(pl.load_manifest(item["folder"]) or {})
+    if params is None:
+        raise ValueError("no recorded deband params (lw_final_pass SAVE_WORKING) "
+                         "to pin the G2 mask")
     slug = item["slug"]
     init = item["folder"] / f"{slug}_finalinitial.png"
     with Image.open(init) as im:
         src = np.asarray(im.convert("RGB"))
-    tool_out, info = finalp.process_array(src, TARGET)
-    # G2 is only comparable with the deband mask the submitting tool used. The
-    # manifest records its size; a different size means lw_final_pass changed
-    # since submission, so a G2 verdict here would grade the new tool, not the
-    # waiting bytes (seen 2026-12-07 against an in-flight lw_final_pass edit).
-    rec_pct = audit.get("deband_mask_pct")
-    if _num(rec_pct) and abs(info["mask_pct"] - float(rec_pct)) > 1e-3:
-        raise ValueError(f"final-pass tool changed since submission: mask_pct "
-                         f"{info['mask_pct']} vs recorded {rec_pct}")
     with Image.open(item["needauth"]) as im:
         sub = np.asarray(im.convert("RGB"))
-    if sub.shape != info["reference"].shape:
-        raise ValueError(f"needauth {sub.shape} vs reference {info['reference'].shape}")
+    # G2 is graded against the mask RECORDED at submit time, never one
+    # re-derived by today's lw_final_pass (see pinned_reference_and_mask).
+    ref8, mask = pinned_reference_and_mask(src, sub, params, TARGET)
     ref_path = Path(work) / f"final_{slug}_ref.png"
-    finalp.write_png(ref_path, info["reference"])
-    g2 = finalp.g2_verdict(info["reference"], sub, info["mask"])
-    local = finalp.numpy_g1_metrics(info["reference"], sub)
-    return {"local": local, "g2": g2,
-            "tool_output_reproduces": bool(np.array_equal(tool_out, sub)),
+    finalp.write_png(ref_path, ref8)
+    g2 = finalp.g2_verdict(ref8, sub, mask)
+    local = finalp.numpy_g1_metrics(ref8, sub)
+    return {"local": local, "g2": g2, "mask_px": int(mask.sum()),
             "job": {"dist": str(item["needauth"]), "ref": str(ref_path),
                     "source": str(ref_path)}}
 
@@ -316,7 +393,7 @@ def _finish_final(prep, fr, audit):
     return {"gate": "G1+G2", "verdict": worst, "reasons": g1["reasons"] + g2["reasons"],
             "g1": g1["verdict"], "g2": g2["verdict"],
             "metrics": {k: round(float(x), 6) for k, x in metrics.items() if _num(x)},
-            "tool_output_reproduces": prep["tool_output_reproduces"], "drift": drift}
+            "mask_source": "recorded", "mask_px": prep["mask_px"], "drift": drift}
 
 
 def _rerun_clean(item, man):

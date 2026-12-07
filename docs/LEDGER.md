@@ -31,6 +31,37 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+414. DONE **2026-12-07 (PRESORT-PIN: final re-check graded against the deband mask recorded at submit time; commit in this entry's commit).**
+   ROOT CAUSE (LEDGER 411): _prep_final re-derived the G2 mask with TODAY's lw_final_pass.process_array; band_guard
+   (2c4fd32) shrinks that mask, so every slug submitted before it read as a mask mismatch (105-cleanup 1.0459 vs
+   0.9912) and the real 411 run needed an ad-hoc scratch driver pinning lw_final_pass to f218afa.
+   PREMISE CHECK: manifests record no tool sha and no mask bytes; SAVE_WORKING params.deband records radius,
+   range_max, smooth_var_thresh, dither, seed, mask_px, mask_pct and (since 2c4fd32) band_guard
+   {regions, reverted_regions, reverted_px, global_fallback}. deband_mask / band_edge_map / _resize_mask are
+   unchanged fb50c6f -> working tree (only deband16 and band_guard moved).
+   FIX tools/lw_presort.py (TDD): recorded_final_params (the SAVE_WORKING whose sha256_out is the SUBMIT's
+   sha256_in) + pinned_reference_and_mask: raw mask from the recorded radius / range_max, conform plan checked
+   against the recorded resize op, a recorded guard revert removes the zone-2 regions whose waiting pixels equal
+   the reference (global_fallback -> empty), then PINNED to the recorded mask_px (and mask_sha256 when present);
+   a mismatch or missing params -> needs-eye "recorded deband mask not reproducible". process_array is no longer
+   called (tool_output_reproduces dropped; rows carry mask_source "recorded" + mask_px).
+   RED first: 6 new/changed tests failed, the key one with the exact 411 symptom ("mask_pct 0.0 vs recorded
+   37.1875") under a mask-changing band_guard monkeypatch; then 27/27 green. Tier-1: fleet_suite_gate REFUSED
+   (config/final_pass.json uncommitted by another live agent), so run directly: test_lw_presort + review_queue +
+   3 path guards 121 passed (test_lw_final_pass skipped - file under another agent's edit). ruff clean, py_compile ok.
+   Shadow rail unchanged (approve/reject/submit pins pass).
+   REAL RUN with the current, band-guarded lw_final_pass and no pin, 58 min: 258 slugs - recommended 252,
+   needs-eye 6, flagged 0 (first 186/3/0, clean 0/3/0, final 66/0/0); every final row mask_source recorded,
+   105-cleanup G2 PASS at 38557 px, 281-cleanup 0 px. needs-eye = the same 6 as 411 (3 first-pass recorded FLAG
+   band_delta 0.0504-0.0574; 3 clean passthroughs without a stage gate). Read back
+   ops/runtime/presort/2026-12-07.json + review_queue.md top section. Nothing approved, rejected or submitted.
+   FIELD GAP (later slice, lw_final_pass.py untouched here - another agent is editing it): save_working_params
+   should also record (a) mask_sha256 = sha256(np.packbits(output-scale bool mask)) - presort already checks it
+   when present (test pinned); (b) guard_zone (GUARD_ZONE; presort assumes 2, the 2c4fd32 value); (c) the tool
+   identity (git sha or sha256 of lw_final_pass.py). Until then the pin is mask_px plus the reverted-region rule.
+   Reverse if: lw_final_pass changes deband_mask itself - the mask_px pin then reads needs-eye and the record must
+   carry the mask (gap a) instead.
+
 413. DONE **2026-12-07 (HERMETIC-RQ: live review_queue.md vs the fleet_test_guard session snapshot; commit in this entry's commit).**
    ROOT CAUSE (premise CORRECTED): no test wrote the live ops/loop/control/review_queue.md. The kit's session-scoped
    _fleet_live_state_guard snapshots ops/loop/control by (size, mtime) and fails each xdist worker's session teardown

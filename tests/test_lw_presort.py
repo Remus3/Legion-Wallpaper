@@ -52,6 +52,15 @@ def _smooth(w, h, seed=1):
     return np.asarray(Image.fromarray(small).resize((w, h), Image.BICUBIC))
 
 
+def _banded(w, h):
+    """_smooth with a posterized 100->108 ramp on the left half: flat-step-flat
+    runs, so the final-pass deband mask is non-empty."""
+    a = _smooth(w, h, seed=3).copy()
+    ramp = np.floor(np.linspace(100, 108, w // 2)).astype(np.uint8)
+    a[:, :w // 2] = ramp[None, :, None]
+    return a
+
+
 def _manifest(folder, transitions):
     (folder / "manifest.json").write_text(
         json.dumps({"transitions": transitions}), encoding="ascii")
@@ -81,13 +90,34 @@ def _first_slug(images, slug="f1", recorded=None, tamper=False):
     return folder
 
 
-def _final_slug(images, slug="z1", mask_shift=0.0):
+def _identity_guard(ref8, out8, mask, zone=2):
+    """A pre-2c4fd32 lw_final_pass: no band guard, the deband mask is kept."""
+    return out8, mask, {"regions": 0, "reverted_regions": 0, "reverted_px": 0,
+                        "global_fallback": False}
+
+
+def _revert_all_guard(ref8, out8, mask, zone=2):
+    """A mask-changing tool version: every deband region falls back to input."""
+    return ref8.copy(), np.zeros_like(mask), {
+        "regions": 1, "reverted_regions": 1, "reverted_px": int(mask.sum()),
+        "global_fallback": False}
+
+
+def _final_slug(images, slug="z1", mask_shift=0.0, guard=None, legacy=False,
+                params_patch=None):
+    """A final slug as lw_final_pass submits it: SAVE_WORKING params (the
+    recorded deband parameters + mask size), ANNOTATE G1+G2, SUBMIT.
+    guard replaces fp.band_guard at submit time (the submitting tool version);
+    legacy drops the band_guard key (records written before 2c4fd32)."""
     folder = images / "5.Final Scratch" / slug
     folder.mkdir(parents=True)
-    src = _smooth(*SIZE, seed=3)
+    src = _banded(*SIZE)
     init = folder / f"{slug}_finalinitial.png"
     Image.fromarray(src).save(init)
-    out8, info = fp.process_array(src, SIZE)
+    with pytest.MonkeyPatch.context() as mp:
+        if guard is not None:
+            mp.setattr(fp, "band_guard", guard)
+        out8, info = fp.process_array(src, SIZE)
     na = folder / f"{slug}_finalneedauth.png"
     fp.write_png(na, out8)
     metrics = fp.numpy_g1_metrics(info["reference"], out8)
@@ -96,13 +126,26 @@ def _final_slug(images, slug="z1", mask_shift=0.0):
     g2 = fp.g2_verdict(info["reference"], out8, info["mask"])
     worst = max((g1["verdict"], g2["verdict"]),
                 key={"PASS": 0, "FLAG": 1, "FAIL": 2}.get)
+    params = fp.save_working_params(info)
+    if legacy:
+        params["deband"].pop("band_guard", None)
+    params["deband"]["mask_px"] += int(round(mask_shift * SIZE[0] * SIZE[1] / 100))
+    params["deband"]["mask_pct"] += mask_shift
+    if params_patch:
+        params["deband"].update(params_patch)
     audit = {"gate": "G1+G2", "stage": "final", "verdict": worst,
              "reasons": g1["reasons"] + g2["reasons"],
              "g1": {"verdict": g1["verdict"], "metrics": metrics}, "g2": g2,
              "deband_mask_pct": info["mask_pct"] + mask_shift}
-    _manifest(folder, [{"op": "START_FINAL"}, {"op": "ANNOTATE", "audit": audit},
-                       {"op": "SUBMIT", "dst": na.name, "sha256_out": _sha(na)}])
-    return folder
+    _manifest(folder, [
+        {"op": "START_FINAL"},
+        {"op": "SAVE_WORKING", "tool": "lw_final_pass", "params": params,
+         "dst": f"5.Final Scratch/{slug}/{slug}_finalworking_01.png",
+         "sha256_out": _sha(na)},
+        {"op": "ANNOTATE", "audit": audit},
+        {"op": "SUBMIT", "dst": na.name, "sha256_in": _sha(na),
+         "sha256_out": _sha(na)}])
+    return folder, info
 
 
 def _clean_slug(images, slug="c1"):
@@ -217,17 +260,97 @@ def test_final_pass_g1_g2_reproduce(tmp_path):
     assert row["bucket"] == "recommended", row
 
 
-def test_final_tool_changed_since_submission_needs_eye_not_flagged(tmp_path):
+def test_final_recorded_mask_not_reproducible_needs_eye_not_flagged(tmp_path):
     images = tmp_path / "images"
     _final_slug(images, mask_shift=0.5)
     row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
     assert row["bucket"] == "needs-eye"
-    assert "tool changed since submission" in row["rerun"]["error"]
+    assert "recorded deband mask not reproducible" in row["rerun"]["error"]
+
+
+def test_final_rechecks_the_recorded_mask_when_the_tool_changed_it(tmp_path, monkeypatch):
+    """LEDGER 411: band_guard (2c4fd32) changes the deband mask, so a re-run
+    with TODAY's lw_final_pass read 105-cleanup needs-eye (G2 mask mismatch).
+    The slug was submitted by a pre-guard tool; presort must grade the waiting
+    bytes against the mask recorded at submit time, not today's mask."""
+    images = tmp_path / "images"
+    _folder, info = _final_slug(images, guard=_identity_guard, legacy=True)
+    assert info["mask_px"] > 0  # the fixture really has a deband mask
+    monkeypatch.setattr(fp, "band_guard", _revert_all_guard)  # today's tool
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert "error" not in row["rerun"], row["rerun"]
+    assert row["rerun"]["g2"] == "PASS"
+    assert row["rerun"]["mask_px"] == info["mask_px"]
+    assert row["rerun"]["verdict"] == row["recorded_verdict"]
+    assert row["bucket"] == ("recommended" if row["recorded_verdict"] == "PASS"
+                             else "needs-eye"), row
+
+
+def test_final_guarded_record_rechecks_after_tool_drops_the_guard(tmp_path, monkeypatch):
+    images = tmp_path / "images"
+    _folder, info = _final_slug(images, guard=_revert_all_guard)
+    assert info["mask_px"] == 0 and info["band_guard"]["reverted_px"] > 0
+    monkeypatch.setattr(fp, "band_guard", _identity_guard)  # another tool version
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert "error" not in row["rerun"], row["rerun"]
+    assert row["rerun"]["mask_px"] == 0 and row["rerun"]["g2"] == "PASS"
+    assert row["bucket"] == "recommended", row
+
+
+def test_final_guarded_record_with_changed_bytes_in_a_reverted_region_needs_eye(tmp_path):
+    """The record says every region reverted to the input, but the waiting
+    bytes changed inside one: the recorded mask does not describe them."""
+    images = tmp_path / "images"
+    folder, _info = _final_slug(images, guard=_revert_all_guard)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(fp, "band_guard", _identity_guard)
+        out8, info2 = fp.process_array(np.asarray(Image.open(
+            folder / "z1_finalinitial.png").convert("RGB")), SIZE)
+    assert not np.array_equal(out8, info2["reference"])
+    na = folder / "z1_finalneedauth.png"
+    fp.write_png(na, out8)
+    man = json.loads((folder / "manifest.json").read_text(encoding="ascii"))
+    for t in man["transitions"]:
+        if t["op"] in ("SUBMIT", "SAVE_WORKING"):
+            t["sha256_out"] = _sha(na)
+            t["sha256_in"] = _sha(na)
+    (folder / "manifest.json").write_text(json.dumps(man), encoding="ascii")
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert row["bucket"] == "needs-eye"
+    assert "recorded deband mask not reproducible" in row["rerun"]["error"]
+
+
+def test_final_without_recorded_deband_params_needs_eye(tmp_path):
+    images = tmp_path / "images"
+    folder, _info = _final_slug(images)
+    man = json.loads((folder / "manifest.json").read_text(encoding="ascii"))
+    man["transitions"] = [t for t in man["transitions"] if t["op"] != "SAVE_WORKING"]
+    (folder / "manifest.json").write_text(json.dumps(man), encoding="ascii")
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert row["bucket"] == "needs-eye"
+    assert "no recorded deband params" in row["rerun"]["error"]
+
+
+def test_final_recorded_mask_sha256_is_checked_when_present(tmp_path):
+    """Forward contract for the LEDGER field gap: once lw_final_pass records
+    mask_sha256 (sha256 of np.packbits(output-scale mask)), presort checks it."""
+    images = tmp_path / "images"
+    _final_slug(images, params_patch={"mask_sha256": "0" * 64})
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert row["bucket"] == "needs-eye"
+    assert "mask_sha256" in row["rerun"]["error"]
+    images2 = tmp_path / "images2"
+    _f, info = _final_slug(images2)
+    good = hashlib.sha256(np.packbits(info["mask"]).tobytes()).hexdigest()
+    images3 = tmp_path / "images3"
+    _final_slug(images3, params_patch={"mask_sha256": good})
+    row = ps.presort(images3, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert "error" not in row["rerun"], row["rerun"]
 
 
 def test_format_off_target_is_flagged(tmp_path):
     images = tmp_path / "images"
-    folder = _final_slug(images)
+    folder, _info = _final_slug(images)
     na = folder / "z1_finalneedauth.png"
     Image.open(na).convert("RGBA").save(na)
     row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
