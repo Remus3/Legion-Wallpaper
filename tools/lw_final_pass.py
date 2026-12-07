@@ -37,6 +37,8 @@ CI constraint: PIL + numpy + stdlib at import. pyiqa/torch run in
 from __future__ import annotations
 
 import argparse
+import functools
+import hashlib
 import json
 import os
 import struct
@@ -457,13 +459,39 @@ def save_working_params(info, face=None):
                    "dither": DITHER, "noise_seed": NOISE_SEED,
                    "highpass_iters": HIGHPASS_ITERS,
                    "mask_px": info["mask_px"], "mask_pct": info["mask_pct"],
-                   "band_guard": dict(info.get("band_guard") or {})},
+                   "band_guard": dict(info.get("band_guard") or {}),
+                   "mask_sha256": (mask_sha256(info["mask"])
+                                   if info.get("mask") is not None else None),
+                   "guard_zone": GUARD_ZONE},
         "resize": {k: info["resize"][k] for k in ("op", "src", "dst")},
         "format": "png rgb 8-bit, no ancillary chunks",
     }
     if face:
         params["face"] = _face_public(face)
+    params["tool_version"] = tool_version()
     return params
+
+
+def mask_sha256(mask):
+    """sha256 of np.packbits(output-scale bool mask): the submit-time pin
+    lw_presort checks (LEDGER 414 field gap)."""
+    packed = np.packbits(np.asarray(mask, dtype=bool))
+    return hashlib.sha256(packed.tobytes()).hexdigest()
+
+
+@functools.lru_cache(maxsize=1)
+def tool_version():
+    """The tool identity at run time: the repo's git HEAD (None when git is
+    unavailable) + sha256 of this file's bytes (catches uncommitted edits)."""
+    file_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    try:
+        proc = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"],
+                              capture_output=True, text=True, timeout=30,
+                              creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
+        head = proc.stdout.strip() if proc.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        head = ""
+    return {"git_sha": head or None, "file_sha256": file_sha}
 
 
 def _face_public(face):

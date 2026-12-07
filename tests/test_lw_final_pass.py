@@ -575,3 +575,83 @@ def test_face_pass_gpu_busy_degrades(tmp_path):
                              detect=lambda p: _face_det(), repair=busy,
                              ready=lambda cfg: "ck.safetensors")
     assert info["reason"] == "gpu_busy"
+
+
+# ------------------------------------------- submit-time provenance (LEDGER 414 gap)
+def test_save_working_params_record_mask_sha256_of_final_mask():
+    """(a) sha256(np.packbits(output-scale bool mask)) - the field presort pins."""
+    import hashlib
+    _, info = fp.process_array(_banded(), target=SMALL)
+    assert info["mask"].any()
+    p = fp.save_working_params(info)
+    want = hashlib.sha256(np.packbits(info["mask"]).tobytes()).hexdigest()
+    assert p["deband"]["mask_sha256"] == want
+    assert list(p["deband"])[-2:] == ["mask_sha256", "guard_zone"]  # appended at END
+
+
+def test_save_working_params_mask_sha256_follows_band_guard_reverts():
+    _, info = fp.process_array(_noisy_flat(seed=6), target=(160, 90))
+    assert info["band_guard"]["reverted_px"] > 0
+    import hashlib
+    p = fp.save_working_params(info)
+    assert p["deband"]["mask_sha256"] == hashlib.sha256(
+        np.packbits(info["mask"]).tobytes()).hexdigest()
+
+
+def test_save_working_params_record_guard_zone():
+    """(b) the band-guard zone dilation the mask was guarded with."""
+    _, info = fp.process_array(_banded(), target=SMALL)
+    assert fp.save_working_params(info)["deband"]["guard_zone"] == fp.GUARD_ZONE == 2
+
+
+def test_save_working_params_record_tool_version():
+    """(c) git HEAD of the repo at run time + sha256 of lw_final_pass.py."""
+    import hashlib
+    fp.tool_version.cache_clear()
+    _, info = fp.process_array(_banded(), target=SMALL)
+    p = fp.save_working_params(info)
+    assert list(p)[-1] == "tool_version"  # appended at END
+    tv = p["tool_version"]
+    src = Path(fp.__file__).read_bytes()
+    assert tv["file_sha256"] == hashlib.sha256(src).hexdigest()
+    head = subprocess.run(["git", "-C", fp.ROOT, "rev-parse", "HEAD"],
+                          capture_output=True, text=True)
+    if head.returncode == 0:
+        assert tv["git_sha"] == head.stdout.strip()
+    json.dumps(p)
+
+
+def test_tool_version_degrades_when_git_unavailable(monkeypatch):
+    def boom(*a, **k):
+        raise FileNotFoundError("git")
+    fp.tool_version.cache_clear()
+    monkeypatch.setattr(fp.subprocess, "run", boom)
+    try:
+        tv = fp.tool_version()
+    finally:
+        fp.tool_version.cache_clear()
+    assert tv["git_sha"] is None
+    assert len(tv["file_sha256"]) == 64
+
+
+def test_save_working_params_without_mask_defaults():
+    """Callers that pass no mask array keep working; the field defaults to None."""
+    info = {"mask_px": 0, "mask_pct": 0.0, "band_guard": {},
+            "resize": {"op": "none", "src": [1, 1], "dst": [1, 1]}}
+    p = fp.save_working_params(info)
+    assert p["deband"]["mask_sha256"] is None
+    assert p["deband"]["guard_zone"] == fp.GUARD_ZONE
+
+
+def test_process_slug_save_working_carries_provenance(tmp_path, monkeypatch):
+    import hashlib
+    src = _banded()
+    res, calls = _slug_env(tmp_path, monkeypatch, src,
+                           (src, {"face_repair": "skipped", "reason": "disabled"}))
+    sw = next(c for c in calls if c[0] == "save-working")
+    params = json.loads(sw[sw.index("--params") + 1])
+    _, info = fp.process_array(src)  # _slug_env pins target=SMALL
+    assert params["deband"]["mask_sha256"] == hashlib.sha256(
+        np.packbits(info["mask"]).tobytes()).hexdigest()
+    assert params["deband"]["guard_zone"] == fp.GUARD_ZONE
+    assert len(params["tool_version"]["file_sha256"]) == 64

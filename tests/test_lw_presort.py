@@ -516,3 +516,44 @@ def test_queue_lists_only_needauth_folders(tmp_path, stage):
     (images / "5.Final Scratch" / "editing").mkdir(parents=True)
     q = ps.queue(images)
     assert [(i["stage"]) for i in q] == [stage]
+
+
+# ------------------------------------------- submit-time provenance round trip
+def test_final_round_trip_tool_recorded_mask_sha256_is_honored(tmp_path):
+    """lw_final_pass now records mask_sha256 + guard_zone itself; presort
+    re-derives the same mask and honors the record (no patch involved)."""
+    images = tmp_path / "images"
+    folder, info = _final_slug(images)
+    deb = ps.recorded_final_params(json.loads(
+        (folder / "manifest.json").read_text(encoding="ascii")))["deband"]
+    assert deb["mask_sha256"] == ps.mask_sha256(info["mask"])
+    assert deb["guard_zone"] == fp.GUARD_ZONE
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert "error" not in row["rerun"], row["rerun"]
+    assert row["rerun"]["mask_source"] == "recorded"
+    assert row["bucket"] == ("recommended" if row["recorded_verdict"] == "PASS"
+                             else "needs-eye"), row
+
+
+def test_final_round_trip_guarded_record_hash_is_honored(tmp_path):
+    images = tmp_path / "images"
+    _folder, info = _final_slug(images, guard=_revert_all_guard)
+    assert info["mask_px"] == 0
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert "error" not in row["rerun"], row["rerun"]
+    assert row["bucket"] == "recommended", row
+
+
+def test_final_round_trip_mismatched_hash_same_px_needs_eye(tmp_path):
+    """Same mask_px, different mask bytes: the pixel-count pin alone would pass;
+    the recorded hash catches it."""
+    images = tmp_path / "images"
+    _f, info = _final_slug(tmp_path / "probe")
+    m = info["mask"].copy()
+    on, off = np.argwhere(m)[0], np.argwhere(~m)[0]
+    m[tuple(on)], m[tuple(off)] = False, True
+    assert int(m.sum()) == info["mask_px"]
+    _final_slug(images, params_patch={"mask_sha256": ps.mask_sha256(m)})
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert row["bucket"] == "needs-eye"
+    assert "mask_sha256 differs" in row["rerun"]["error"]

@@ -31,6 +31,27 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+416. DONE **2026-12-07 (FP-PROVENANCE: lw_final_pass records the submit-time mask hash, guard zone and tool identity; LEDGER 414 field gap; commit in this entry's commit).**
+   FIX tools/lw_final_pass.py save_working_params (TDD), keys appended at the END with defaults: deband.mask_sha256 =
+   sha256(np.packbits(output-scale bool mask)) - the exact field name + contract lw_presort.pinned_reference_and_mask
+   already checks (None when a caller passes no mask array); deband.guard_zone = GUARD_ZONE (presort reads it, default
+   2); params.tool_version = {git_sha: repo HEAD at run time via git rev-parse (CREATE_NO_WINDOW, None if git is
+   unavailable), file_sha256: sha256 of lw_final_pass.py bytes (catches uncommitted edits)}, lru_cached per process.
+   lw_presort untouched (it already honors mask_sha256 and guard_zone when recorded).
+   RED first: 8 failed (7 final-pass: hash, hash after band_guard reverts, guard_zone, tool_version, git-absent
+   degrade, no-mask default, process_slug save-working carries all three; 1 presort round trip: tool-recorded hash
+   honored). Presort round trips also added: guarded record hash honored; same mask_px with different mask bytes ->
+   needs-eye "mask_sha256 differs" (the px pin alone would pass). Then 86/86 green. Mutant (hash of ~mask) killed
+   8 tests, restored byte-exact (sha256 read back). ruff clean, py_compile ok.
+   SUITE: fleet_suite_gate first REFUSED (another agent's uncommitted test_lw_face_guard.py); retried in 60 s
+   slices, then ran: 4967 passed, 19 skipped, rc 0 (tree included that agent's uncommitted face_guard edits).
+   NO BACKFILL (by order): the 66 existing finals keep their manifests as written; presort's mask_px pin plus the
+   reverted-region rule (LEDGER 414) covers them. No slug re-run, resubmitted, approved or moved.
+   OPEN: with face_repair applied, process_array runs on the face-repaired array, so the recorded mask (and mask_px)
+   describes face_src while presort re-derives from _finalinitial - such a slug reads needs-eye. Face repair ships
+   OFF (ADR-014 Proposed); fix before ratification (record the face union or pin against face_src).
+   Reverse if: the mask_sha256 contract changes in lw_presort - both sides must move in one commit.
+
 415. DONE **2026-12-07 (EYE-CANDIDATES + SKIN-TONE local guard: LEDGER 412 gaps (a) and (b); commit in this entry's commit).**
    (a) FLAG LIST (ADR-008, nothing registered): docs/research/2026-12-07-bad-eye-candidates.md. Census of the 66
    5.Final Scratch _finalinitial frames (lw_face_detect on CPU, 67 faces / 64 slugs, eye_check on 54 checkable) plus
