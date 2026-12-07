@@ -3,6 +3,50 @@
 Closed blocks moved verbatim out of LW-NEXT-SESSION.txt so the hand-off stays under 20 KB
 (MAIN 2026-11-01-1223 item 4). A record, not a to-do list. Newest move first.
 
+## Moved 2026-12-07, from session 104's hand-off
+
+### Carried forward (sessions 96-100, closed blocks)
+
+```
+  - Session 100 (interactive) /done: GitHub refresh closed - 134dbf5 (CodeQL alert 23), 74a6a89 (original brand assets),
+    e355940, d3228b6 (font dir), CI 44231430274 green on d3228b6; alerts code-scanning 0 / dependabot 0 / secret 0 / PRs 0;
+    contributors API shows only Remus3, no rewrite done; sidebar claude + dependabot[bot] = stale cache + closed PR refs 1-9
+    (operator tasks physical.github-social-preview and physical.github-support-refresh registered). MAIN-ORDER-2005, CI-99,
+    DEPBRANCH-D4 DONE (origin has only main, no tags). Board render skipped (operator order 2026-11-17). Worktree reap: 0
+    removed. LEDGER 389. CI for this push: pending (CI-100).
+  - Session 99 (inbox responder) /done: MAIN ORDER 2026-11-16-2145 e-root items to sidecar done (57c8694, LEDGER 385);
+    ANSWER 2026-11-16-2230 reached 1/1. CI-98 closed (609c661 ci 44009033052 success); 57c8694 ci 44010759064 +
+    codeql 44010759058 success, read back via gh run view. Pre-flight: ruff clean, drift_guard 0 breaches. Worktree
+    reap: reap applied: 0 removed, 0 kept, 0 listed (base main). No deletions this session. LEDGER 386. CI for this push: pending (CI-99).
+  - Session 98 (interactive) /done: no work - the operator typed /done at session start. CI-97 closed (fb9c2b0 ci
+    44001876893 success, read back via gh run list). Pre-flight: ruff clean, drift_guard 0 breaches, --lf via suite gate
+    (see LEDGER 384). Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base main). LW-Cutover-E read Disabled
+    (expected). No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since 2026-11-08. Newest session
+    jsonl 0.7 MB (< 10 MB). The /done agent started no background work. LEDGER 384. CI for this push: pending (CI-98).
+  - Session 97 (interactive) /done: wallpaper folder <account>\Pictures rebuilt by hand, no repo code change (LEDGER 383):
+    327 <slug>_cleandone.png added from images\4.Cleaning Done (242 already there, byte-identical); 295 uncleaned root
+    duplicates + 136 _needauth_hold candidates Recycle-Binned (431, 0 failures); now 597 root images, 0 subfolders,
+    0 sha256 / 0 pHash duplicates; LW-Wallpaper task Ready, rotator cycle holds 597. CI-96 had been closed by the
+    responder's wrap (read back again: 5bf0dcb ci 43924762164 failure, e76f1fc ci 43999028949 success). Pre-flight: ruff
+    clean, drift_guard 0 breaches, --lf via suite gate 4689 passed 19 skipped 1 error (setup/teardown error in
+    tests/test_usm_fidelity_probe.py::test_fidelity_summary_is_empty_when_nothing_was_measured under load; the file
+    passes 8/8 alone - watch for a recurrence). The /done waited for the concurrent responder run (done 20:09) before
+    any doc edit. Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base main). SESSION stays 98: the responder wrap
+    165fd1a stamped 98 for this same session, so this write stamps against the 5bf0dcb hand-off (SESSION: 97).
+  - Session 97 (inbox responder 225) /done: MAIN ORDER 2026-11-16-2005 github refresh done by the responder (cd939e6
+    scipy pin, 9e6e10c + d70d81e Dependabot PRs 9/8 path B, e76f1fc README; LEDGER 381); ANSWER 2026-11-16-1958 reached
+    1/1. CI-96 closed: 5bf0dcb red (ci 43804112760, scipy missing) fixed by cd939e6; e76f1fc ci 43999028949 + nightly
+    43999056088 success, read back via gh run list. Pre-flight: ruff clean, drift_guard 0 breaches, --lf via suite
+    gate 1 passed. Inbox marked seen 677. Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base main).
+    No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since 2026-11-08. Newest session jsonl
+    0.7 MB (< 10 MB). The /done agent started no background work. LEDGER 382. CI for that push: 165fd1a ci 44000834230 success.
+  - Session 96 /done: CI-95 closed (2fbefc2 ci 43729919039 success, read back via gh run list); FIRSTPASS-HOLDS closed
+    (4 alphacoders approved into cleaning, c14f1fc); GALLERYDL-CONFIG closed (LEDGER 378); LEDGER 380. Pre-flight: ruff clean,
+    drift_guard 0 breaches, --lf via suite gate 4685 passed 19 skipped. Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base main).
+    No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since 2026-11-08. Newest session jsonl 2.1 MB
+    (< 10 MB). The /done agent started no background work. CI for the /done push: pending (CI-96).
+```
+
 ## Moved 2026-11-29, from session 101's hand-off
 
 ### Carried forward (sessions 87-95, closed blocks)
