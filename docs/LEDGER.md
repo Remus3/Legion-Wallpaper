@@ -31,6 +31,28 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+409. DONE **2026-12-07 (operator order: dedup + intake of 866 loose files in 0.Originals; docs-only, image data gitignored).**
+   866 files (786 Riot CMS `<sha1>-WxH`, 80 DeviantArt). Read-only index first: 3541 stage files sha256,
+   1956 manifest-recorded hashes, 754 manifest names, pHash/dHash corpus of 754 backup originals via
+   lw_pipeline.backup_hash_corpus + lw_recover.consensus_match (accept 8 / review 14, the intake gate's own
+   bands). Verdicts: 126 DUPLICATE to the Recycle Bin (VisualBasic SendToRecycleBin, 126/126 read back) -
+   117 pHash near-match, 7 sha256 equal to a manifest hash, 1 manifest original_filename (re-download,
+   same 1600x901), 1 within-0.Originals pHash (larger copy kept). 30 SOURCE_UPGRADE (pHash match but the
+   Riot copy is >15 pct more pixels than the pipeline original, mostly vs 1163x687 DA previews) were NOT
+   pruned: parked in `images/_source_upgrades/` with index.json (slug + dims) for a later
+   `lw_pipeline reopen --to first --source`. False-positive check: 44 borderline (dist >= 6) and 36
+   highest hue-divergence pairs viewed as contact sheets; 4 were skin variants/colorways at Hamming 4-8,
+   overridden to KEEP and intaken with --allow-near-dup (override note in their manifests). FUTURE: the
+   consensus band alone confuses prestige/colorway variants that share a composition.
+   Intake: 710 of 710 via lw_pipeline intake (10-file dry-run reviewed first), 0 failed; 0.Originals = 0,
+   first_scratch 151 -> 861, 710 INTAKE lines, scan anomalies 0; 26 near-dup review-band notes recorded.
+   Recovery: 640 Riot slugs annotated (tier riot-site; Tier 0 vs Pictures/Found: 3 match, 10 review, 627
+   none; Tier 1 n/a; Tier 2 SauceNAO skipped - Riot CMS is the source and quota is ~100/day). 30 DA
+   token-uuid originals annotated with the decoded /deviation/<id> URL (no fetch). 40 DA previews via
+   lw_recover_campaign: 29 fullviews fetched (quota-free), 1 fetch_failed, 10 to manual_queue.csv;
+   matches.json merged to 81 records (41 prior kept). No code changed; no tests needed.
+   Reverse if: the operator wants the 30 parked upgrades pruned instead of re-sourced.
+
 408. DONE **2026-12-07 (FINAL-PASS 281-cleanup: lw_final_pass band guard, per session 104 ruling R4; 281 re-run PASS, submitted).**
    ROOT CAUSE (measured on 281-cleanup _finalinitial, re-run reproduced _finalworking_01 byte-exact): the 26 px deband
    mask sat in dark 1-level noise; the blue-noise dither made 3 new flat-step-flat runs (AUDIT_GATES 3.3 band edges,
