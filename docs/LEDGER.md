@@ -47,10 +47,10 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    (commits 940abaa/51ed856 by another agent), not in this change. Kit side already shipped v35; no note sent.
 
 406. DONE **2026-12-07 (E-ROOT-D4 executed per session 104 ruling R2; OPERATOR-CALLS bookkeeping R7).**
-   Pre-delete re-hash of the 9 originals vs sidecar e-root-2026-11-16: 9/9 MATCH. E:\tmp_kr, E:\lwkit_tmp,
-   E:\tmp_lwdone, E:\tmp\ho97.txt sent to the Recycle Bin via Microsoft.VisualBasic.FileIO.FileSystem
-   DeleteDirectory/DeleteFile SendToRecycleBin (no unlink). Read back: E:\ listing shows none of the 4;
-   E:\tmp holds only main_inbox.txt (untouched). Wrote ops/runtime/s101-operator-calls.ok pointing at
+   Pre-delete re-hash of the 9 originals vs sidecar e-root-2026-11-16: 9/9 MATCH. drive-root folder tmp_kr, drive-root folder lwkit_tmp,
+   drive-root folder tmp_lwdone, ho97.txt in the drive-root tmp folder sent to the Recycle Bin via Microsoft.VisualBasic.FileIO.FileSystem
+   DeleteDirectory/DeleteFile SendToRecycleBin (no unlink). Read back: drive-root listing shows none of the 4;
+   the drive-root tmp folder holds only main_inbox.txt (untouched). Wrote ops/runtime/s101-operator-calls.ok pointing at
    docs/rulings/2026-12-07-session104-adjudication.md. Reverse if: see ruling R2.
 
 405. DONE **2026-12-07 (unattended housekeeping: CI-103, v36 inbox, LW-3-SCHED, WATCH-SWAP, KIT-PUBLIC-GIT, Cutover-E).**

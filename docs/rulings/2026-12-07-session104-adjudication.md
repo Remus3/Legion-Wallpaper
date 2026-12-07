@@ -37,7 +37,7 @@ spirit-blossom-ahri.
 
 ## R2. E-ROOT-D4: Recycle-Bin the 4 E: drive-root originals
 
-Items: E:\tmp_kr (7 files), E:\lwkit_tmp (1 file), E:\tmp_lwdone (empty), E:\tmp\ho97.txt
+Items: drive-root folder tmp_kr (7 files), drive-root folder lwkit_tmp (1 file), drive-root folder tmp_lwdone (empty), ho97.txt in the drive-root tmp folder
 (that file only).
 
 - CONSUMER CHECK (re-run by this adjudicator 2026-12-07, read-only): sha256 of all 9 originals
@@ -46,14 +46,14 @@ Items: E:\tmp_kr (7 files), E:\lwkit_tmp (1 file), E:\tmp_lwdone (empty), E:\tmp
   tests/test_no_drive_root_scratch.py, where the names are negative-fixture string literals
   for the guard (not a consumer); 0 environment variables; 0 scheduled tasks naming them;
   `git worktree list` = the repo plus lane-0 under Sidecars (neither under these paths);
-  E:\tmp_kr is not a reparse point.
+  drive-root folder tmp_kr is not a reparse point.
 - DECISION: PROCEED. Recycle Bin is recoverable and every byte has a verified second copy,
   so the D4 concern (irreplaceable loss) does not arise. Method exactly as LEDGER 385:
   Microsoft.VisualBasic.FileIO.FileSystem DeleteDirectory / DeleteFile with
   UIOption.OnlyErrorDialogs and RecycleOption.SendToRecycleBin - never an unlink. Executor
   re-hashes the 9 files immediately before (abort on any DIFF), sends the 4 items, then reads
-  back a drive-root listing (and E:\tmp) showing none of the 4. Leave E:\tmp itself and
-  E:\tmp\main_inbox.txt (not LW's) untouched.
+  back a drive-root listing (and the drive-root tmp folder) showing none of the 4. Leave the drive-root tmp folder itself and
+  main_inbox.txt in it (not LW's) untouched.
 - ALTERNATIVES: (a) keep holding for the operator - rejected: a recoverable, fully copied
   delete is exactly the class item 1 says to decide now; (b) direct unlink - rejected (item 9).
 - REVERSE IF: the pre-delete re-hash shows any DIFF, a new consumer appears, or the operator
