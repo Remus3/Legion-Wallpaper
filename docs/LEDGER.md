@@ -31,6 +31,30 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+408. DONE **2026-12-07 (FINAL-PASS 281-cleanup: lw_final_pass band guard, per session 104 ruling R4; 281 re-run PASS, submitted).**
+   ROOT CAUSE (measured on 281-cleanup _finalinitial, re-run reproduced _finalworking_01 byte-exact): the 26 px deband
+   mask sat in dark 1-level noise; the blue-noise dither made 3 new flat-step-flat runs (AUDIT_GATES 3.3 band edges,
+   15801 vs 15798) and removed none, smooth count unchanged -> image band_delta +1.99e-06 > 0. Nothing in the tool
+   checked the dithered result against the gate it must hold. Tool defect, as 109-cleanup in f218afa.
+   FIX tools/lw_final_pass.py band_guard (TDD; RED = 9 new tests, 5 of them band_delta > 0 on synthetic 281 analogues):
+   components of the mask dilated by GUARD_ZONE 2 px (the reach of one pixel change on the edge / smooth maps, so
+   regions are additive); a region is kept only if dE * S_ref <= E_ref * dS (cannot raise density), else it takes the
+   reference (input) pixels and leaves the mask; then an image-level band_delta check falls back to the reference
+   outright if still > 0 (np.roll border wrap). Recorded per slug in save-working params deband.band_guard
+   {regions, reverted_regions, reverted_px, global_fallback}. label_regions = numpy row-run union-find (no scipy).
+   No seed change (seed-shopping rejected by R4). G1 not clamped or waived.
+   SIBLING SWEEP (read-only process_array on all 66 _finalinitial): max band_delta 0.0 (was +1.99e-06), at least one
+   region reverted on 66/66, global fallback 0; the near-misses yunara-by-pebano1-dm7zwfb-fullview and
+   blood-moon-priestess-mel-by-aiaida-dmhckey-pre stay <= 0. The 65 already submitted are NOT re-run (they passed;
+   reprocessing is the operator's call).
+   RUN: 281-cleanup once -> only region reverted, output = _finalinitial pixels; G1 PASS (msssim 1.0, lpips 0.0,
+   lap 1.0, halo 0, band_delta 0.0), G2 PASS (outside_max_abs 0, inside 0). SUBMITTED to _finalneedauth (actor
+   tool:lw_final_pass; read back: PNG 2560x1440 8-bit type 2, no ancillary chunks; manifest SAVE_WORKING band_guard
+   reverted_px 26; PIPELINE_LOG SAVE_WORKING/ANNOTATE/SUBMIT). _finalworking_01 kept. approve NOT run (operator only).
+   TESTS: tests/test_lw_final_pass.py 36 passed; full suite via fleet_suite_gate 4859 passed, 19 skipped, 2 failed -
+   test_no_absolute_machine_paths + test_no_drive_root_scratch on LEDGER 406 path strings (another agent's entry,
+   fixed concurrently by 51c0965; the 3 path-guard files re-run after: 90 passed). ruff clean, py_compile ok.
+
 407. DONE **2026-12-07 (KITROLL-RACE LW-side fix: responder holds rollout-claimed notes; commit in this entry's commit).**
    ROOT CAUSE: the tick's deliver() called claim_answer_channel(note, "child") and spawn() (which runs
    kit_adoption first) BEFORE kit v35 kit.spawn refused the run on the nightly rollout claim ("rollout-claim").

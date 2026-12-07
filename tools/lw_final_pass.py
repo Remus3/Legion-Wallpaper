@@ -81,6 +81,7 @@ NOISE_SEED = 20261129    # fixed: identical input -> identical output
 HIGHPASS_ITERS = 32      # see blue_noise_tile
 FINAL_LAP_FLOOR = 0.95   # see g1_verdict
 DITHER = "blue-noise-highpass-rank"
+GUARD_ZONE = 2           # px: reach of one pixel change on the band-edge map
 
 
 class ConformReject(ValueError):
@@ -268,10 +269,115 @@ def process_array(rgb8, target=TARGET):
         out_mask = mask
     out8 = quantize(deb, out_mask)
     ref8 = quantize(ref16, None)
+    out8, out_mask, guard = band_guard(ref8, out8, out_mask)
     info = {"mask": out_mask, "mask_px": int(out_mask.sum()),
             "mask_pct": round(100.0 * float(out_mask.mean()), 4),
-            "resize": plan, "reference": ref8}
+            "resize": plan, "reference": ref8, "band_guard": guard}
     return out8, info
+
+
+# --------------------------------------------------------------------------
+# Band guard: deband regions that would add banding fall back to the input
+# --------------------------------------------------------------------------
+def label_regions(mask):
+    """8-connected component labels of a bool mask -> (int32 labels, n).
+
+    Row-run union-find (numpy + stdlib only, no scipy): runs per row, a run
+    joins every run of the previous row it touches, diagonals included.
+    """
+    m = np.asarray(mask, dtype=bool)
+    h = m.shape[0]
+    parent = []
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    rows, prev = [], []
+    for y in range(h):
+        row = m[y]
+        if not row.any():
+            rows.append([])
+            prev = []
+            continue
+        d = np.diff(np.concatenate(([0], row.view(np.int8), [0])))
+        starts = np.nonzero(d == 1)[0]
+        ends = np.nonzero(d == -1)[0]  # exclusive
+        cur = []
+        j = 0
+        for x0, x1 in zip(starts.tolist(), ends.tolist(), strict=True):
+            rid = len(parent)
+            parent.append(rid)
+            while j < len(prev) and prev[j][1] < x0:  # ends before x0 - 1
+                j += 1
+            k = j
+            while k < len(prev) and prev[k][0] <= x1:  # starts by x1 (8-conn)
+                a, b = find(rid), find(prev[k][2])
+                if a != b:
+                    parent[max(a, b)] = min(a, b)
+                k += 1
+            cur.append((x0, x1, rid))
+        rows.append(cur)
+        prev = cur
+    labels = np.zeros(m.shape, dtype=np.int32)
+    roots = {}
+    for y, cur in enumerate(rows):
+        for x0, x1, rid in cur:
+            r = find(rid)
+            labels[y, x0:x1] = roots.setdefault(r, len(roots) + 1)
+    return labels, len(roots)
+
+
+def band_guard(ref8, out8, mask, zone=GUARD_ZONE):
+    """Fall back to the input pixels wherever the deband + dither would add
+    banding (G1 band_delta > 0, AUDIT_GATES 3.3). Returns (out8, mask, guard).
+
+    281-cleanup (LEDGER 398): a 26 px mask in dark 1-level noise; the dither
+    made 3 new flat-step-flat runs and removed none -> band_delta +1.99e-06.
+    A pixel change moves the band-edge / smooth maps only within `zone` px
+    (axis neighbours + 3x3 variance + 3x3 smooth dilation), so the 8-connected
+    components of the mask dilated by `zone` change disjoint parts of both
+    maps: each region's edge / smooth deltas are additive. A region is kept
+    only when its own contribution does not raise the density above the
+    reference's (dE * S_ref <= E_ref * dS); the kept sum then cannot either.
+    Reverted regions take the reference (input) pixels and leave the mask.
+    A final image-level check (np.roll wraps at the borders) falls back to
+    the reference outright if band_delta is still > 0.
+    """
+    guard = {"regions": 0, "reverted_regions": 0, "reverted_px": 0,
+             "global_fallback": False}
+    if not mask.any():
+        return out8, mask, guard
+    zones = _sep_reduce(mask.astype(np.float64), zone, "max") > 0.5
+    labels, n = label_regions(zones)
+    guard["regions"] = n
+    eo, so = band_edge_map(_to_gray(out8))
+    er, sr = band_edge_map(_to_gray(ref8))
+    e_ref, s_ref = int(er.sum()), int(sr.sum())
+    lab = labels.ravel()
+
+    def per_region(b):
+        return np.bincount(lab[b.ravel()], minlength=n + 1).astype(np.int64)
+
+    d_e = per_region(eo) - per_region(er)
+    d_s = per_region(so) - per_region(sr)
+    bad = d_e * s_ref > e_ref * d_s
+    bad[0] = False
+    out8, mask = out8.copy(), mask.copy()
+    if bad.any():
+        revert = bad[labels]
+        out8[revert] = ref8[revert]
+        guard["reverted_px"] = int((mask & revert).sum())
+        mask[revert] = False
+        guard["reverted_regions"] = int(bad.sum())
+    if banding_delta(ref8, out8) > 0:
+        guard["reverted_px"] += int(mask.sum())
+        guard["reverted_regions"] = n
+        guard["global_fallback"] = True
+        out8, mask = ref8.copy(), np.zeros_like(mask)
+    return out8, mask, guard
 
 
 # --------------------------------------------------------------------------
@@ -324,7 +430,8 @@ def save_working_params(info):
                    "smooth_var_thresh": SMOOTH_VAR_THRESH, "math": "16-bit",
                    "dither": DITHER, "noise_seed": NOISE_SEED,
                    "highpass_iters": HIGHPASS_ITERS,
-                   "mask_px": info["mask_px"], "mask_pct": info["mask_pct"]},
+                   "mask_px": info["mask_px"], "mask_pct": info["mask_pct"],
+                   "band_guard": dict(info.get("band_guard") or {})},
         "resize": {k: info["resize"][k] for k in ("op", "src", "dst")},
         "format": "png rgb 8-bit, no ancillary chunks",
     }

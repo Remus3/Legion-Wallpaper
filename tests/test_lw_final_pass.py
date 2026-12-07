@@ -285,3 +285,81 @@ def test_smoothing_support_never_reaches_past_the_range_window():
     assert info["mask_px"] > 0
     diff = np.abs(out.astype(int) - img.astype(int))
     assert diff.max() <= fp.RANGE_MAX + 1
+
+
+# ---------------------------------------------------------------- band guard
+def _noisy_flat(w=160, h=90, seed=6):
+    """281-cleanup analogue (LEDGER 398 gate-fail): a dark near-flat region of
+    1-level noise with sparse outliers, so only a tiny patch qualifies for the
+    deband mask. The dither there adds isolated flat-step-flat runs and
+    removes none, so the image-level band_delta goes positive."""
+    rng = np.random.default_rng(seed)
+    img = rng.integers(16, 20, size=(h, w)).astype(np.float64)
+    img[rng.random((h, w)) < 0.02] = 22
+    img[38:50, 55:85] = rng.integers(17, 19, size=(12, 30))
+    img[43:45, 60:80] = 18
+    return np.repeat(img.astype(np.uint8)[..., None], 3, axis=2)
+
+
+@pytest.mark.parametrize("seed", [1, 3, 6, 7, 11, 23])
+def test_dither_never_leaves_positive_band_delta(seed):
+    """281-cleanup regression: G1 band_delta must hold <= 0 by construction."""
+    img = _noisy_flat(seed=seed)
+    out, info = fp.process_array(img, target=(160, 90))
+    assert banding_delta(info["reference"], out) <= 0
+    g = info["band_guard"]
+    assert g["reverted_regions"] >= 1 or g["global_fallback"]
+    # reverted pixels are the input pixels exactly
+    assert np.array_equal(out[~info["mask"]], info["reference"][~info["mask"]])
+
+
+def test_band_guard_reverts_only_the_offending_region():
+    """A posterized ramp (deband helps) next to a noisy-flat patch (dither
+    hurts): the ramp keeps its deband, the patch falls back to the input."""
+    img = _banded()
+    img[:90, :160] = _noisy_flat(seed=6)
+    out, info = fp.process_array(img, target=SMALL)
+    ref = info["reference"]
+    assert banding_delta(ref, out) <= 0
+    g = info["band_guard"]
+    assert g["reverted_regions"] >= 1 and not g["global_fallback"]
+    assert g["regions"] > g["reverted_regions"]
+    assert g["reverted_px"] > 0
+    # every changed pixel is inside the kept mask; reverted ones = the input
+    changed = np.any(out != ref, axis=2)
+    assert not (changed & ~info["mask"]).any()
+    assert not np.array_equal(out[:, 170:], ref[:, 170:])  # ramp debanded
+    assert info["mask"][:, 170:].any()
+    assert fp.g2_verdict(ref, out, info["mask"])["verdict"] == "PASS"
+
+
+def test_band_guard_is_a_no_op_when_deband_helps():
+    out, info = fp.process_array(_banded(), target=SMALL)
+    g = info["band_guard"]
+    assert g["reverted_regions"] == 0 and g["reverted_px"] == 0
+    assert not g["global_fallback"]
+
+
+def test_save_working_params_record_band_guard():
+    _, info = fp.process_array(_noisy_flat(seed=6), target=(160, 90))
+    p = fp.save_working_params(info)
+    bg = p["deband"]["band_guard"]
+    assert bg["reverted_regions"] == info["band_guard"]["reverted_regions"]
+    assert bg["reverted_px"] > 0
+    json.dumps(p)
+
+
+def test_label_regions_is_8_connected():
+    m = np.zeros((6, 8), dtype=bool)
+    m[0, 0] = m[1, 1] = m[2, 2] = True       # diagonal chain: one region
+    m[0, 5:8] = True                          # separate run
+    m[4:6, 4] = True
+    m[5, 6] = True                            # 2 px gap from column 4: separate
+    labels, n = fp.label_regions(m)
+    assert n == 4
+    assert labels[0, 0] == labels[2, 2] != labels[0, 6]
+    assert labels[5, 4] != labels[5, 6]
+    assert (labels > 0).sum() == m.sum()
+    u = np.zeros((4, 5), dtype=bool)
+    u[0:3, 0] = u[0:3, 4] = u[3, :] = True    # U shape merges late
+    assert fp.label_regions(u)[1] == 1
