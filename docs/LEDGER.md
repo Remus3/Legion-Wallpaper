@@ -31,6 +31,29 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+413. DONE **2026-12-07 (HERMETIC-RQ: live review_queue.md vs the fleet_test_guard session snapshot; commit in this entry's commit).**
+   ROOT CAUSE (premise CORRECTED): no test wrote the live ops/loop/control/review_queue.md. The kit's session-scoped
+   _fleet_live_state_guard snapshots ops/loop/control by (size, mtime) and fails each xdist worker's session teardown
+   when a watched file moves; lw_presort / lw_review_queue (operator-run, after a first-pass batch) rewrite that file on
+   their own schedule, so one mid-suite rewrite = one ERROR per worker (8 at -n 8). REPRODUCED: a scratch loop
+   rewriting the file with its own bytes every 0.2 s gave 2 ERRORs at -n 2 and 1 serially ("changed 1
+   (ops/loop/control/review_queue.md)"). LATENT TWIN found by the RED arm: rq.OUT / lw_presort.REVIEW_MD defaulted to
+   the live path in tests, so any default-path call would have overwritten the live page (the RED run did once; the
+   page was re-rendered from live state by `python tools/lw_review_queue.py`, presort + ladder sections kept by splice).
+   FIX (tests only; tools untouched): conftest extra_ignore adds ops/loop/control/review_queue.md (the
+   headless_budget.json pattern the kit docstring prescribes), and protection moves to the writer in the one autouse
+   _lw_live_state_redirect fixture: rq.OUT and lw_presort.REVIEW_MD -> tmp_path/control/review_queue.md, and
+   Path.write_text / write_bytes / replace onto the live review_queue.md (or its .tmp sibling) raise. No assertion
+   weakened. TEST: tests/test_hermetic_review_queue.py (5 arms: ignore glob present, both defaults under tmp_path,
+   default-path main lands in tmp, a write onto the live path is refused before any byte lands). RED 4 failed + 1
+   teardown error, then green. RACE PROOF: 4 runs (3 at -n 2, 1 serial) of the review-queue/presort/hermetic/redirect
+   files under 199 live rewrites -> 0 errors; live sha unchanged across the green runs. Full suite via
+   fleet_suite_gate: 4767 passed 19 skipped (parallel) + 184 passed 1 skipped (serial), rc 0. A first attempt hung
+   after an xdist "node down" (gw7) at 99 pct under GPU load; same pre-existing flake as ops/runtime/suite_1223.txt.
+   SIBLINGS: every other non-ignored ops/loop/control file was last written 2026-07-27..11-01 (loop controller
+   artifacts directive.md / cycle.txt / budget.json / run_id.txt / truth_gate_claims.json, STOP sentinel) - dormant,
+   left watched; ignore them only if the loop controller is re-armed. moon_sync_outbox stays watched (kit choice).
+
 412. DONE **2026-12-07 (FACE-BRINGUP step 3 proposed + eye-check gating and per-face guards; ADR-014 Proposed; commit in this entry's commit).**
    ADR: docs/adr/ADR-014 (Proposed - pending operator ratification): face-repair checkpoint Illustrious-XL v2.0 at
    guide 1024 / max 2048 / denoise 0.30, Animagine XL 4.0 fallback; alternatives WAI / NoobAI / photo restorers (never);

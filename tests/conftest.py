@@ -87,7 +87,12 @@ import lw_race_guards  # noqa: E402
 
 fleet_test_guard.install(
     globals(), root=_ROOT, env_roots=lw_race_guards.ENV_ROOTS,
-    extra_ignore=("ops/loop/control/headless_budget.json*",))
+    # HERMETIC-RQ: review_queue.md is rewritten by operator-run tools
+    # (lw_presort, lw_review_queue) on their own schedule; a mid-suite rewrite
+    # failed every xdist worker's session teardown. Guarded at the writer in
+    # _lw_live_state_redirect instead (tests/test_hermetic_review_queue.py).
+    extra_ignore=("ops/loop/control/headless_budget.json*",
+                  "ops/loop/control/review_queue.md"))
 
 
 @pytest.fixture(autouse=True)
@@ -181,5 +186,26 @@ def _lw_live_state_redirect(request, monkeypatch):
         return original(path, text, *args, **kw)
 
     monkeypatch.setattr(kit, "_atomic_write", _guarded)
+
+    # HERMETIC-RQ: the review page's default path goes to tmp, and any write
+    # onto the live review_queue.md (or its .tmp sibling) is refused at the
+    # writer, because the session guard ignores that file (extra_ignore above).
+    import lw_review_queue as rq
+    monkeypatch.setattr(rq, "OUT", tmp / "control" / "review_queue.md")
+    presort = sys.modules.get("lw_presort")
+    if presort is not None:
+        monkeypatch.setattr(presort, "REVIEW_MD", rq.OUT)
+
+    def _refuse_live_rq(name, original_fn):
+        def _w(self, *args, **kw):
+            target = args[0] if name == "replace" else self
+            p = Path(target)
+            if p.name.startswith("review_queue.md") and p.resolve().parent == real:
+                raise RuntimeError(f"test arm wrote the live review_queue.md: {p}")
+            return original_fn(self, *args, **kw)
+        return _w
+
+    for _name in ("write_text", "write_bytes", "replace"):
+        monkeypatch.setattr(Path, _name, _refuse_live_rq(_name, getattr(Path, _name)))
     yield
     assert hits == [], f"an arm wrote a live fleet-kit file: {hits}"
