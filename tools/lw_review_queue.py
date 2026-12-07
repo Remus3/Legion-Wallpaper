@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -25,6 +26,11 @@ STATE = REPO / "ops" / "runtime" / "pipeline_state.json"
 IMAGES = REPO / "images"
 OUT = REPO / "ops" / "loop" / "control" / "review_queue.md"
 METRICS = ("lap_ratio", "halo_pct", "band_delta", "msssim", "lpips")
+TITLE = "# LW review queue - slugs waiting for approval"
+# Sections owned by other writers (tools/lw_presort.py: "presort", "ladder").
+# They sit at the top of the page and survive a re-render of the queue below.
+_SECTION_RE = re.compile(
+    r"<!-- lw:section (\S+) begin -->\n(.*?)<!-- lw:section \1 end -->\n", re.S)
 
 
 def _last_audit(folder: Path) -> dict | None:
@@ -75,7 +81,7 @@ def waiting_rows(state_path: Path = STATE, images: Path = IMAGES) -> list[dict]:
 
 
 def render(rows: list[dict], generated: str) -> str:
-    lines = ["# LW review queue - slugs waiting for approval", "",
+    lines = [TITLE, "",
              f"State scanned: {generated}. Waiting: {len(rows)}.",
              "Open the image, then run the approve or reject line. Refresh: "
              "`python tools/lw_pipeline.py scan` then `python tools/lw_review_queue.py`.", ""]
@@ -96,6 +102,36 @@ def render(rows: list[dict], generated: str) -> str:
     return text.encode("ascii", "replace").decode("ascii")
 
 
+def sections(text: str) -> list[tuple[str, str]]:
+    """(name, body) of every marked section, in page order."""
+    return [(m.group(1), m.group(2)) for m in _SECTION_RE.finditer(text or "")]
+
+
+def splice_section(text: str, name: str, body: str) -> str:
+    """Replace section `name` in place, else insert it below the title and
+    after any sections already there. Pure; LF only."""
+    block = (f"<!-- lw:section {name} begin -->\n{body.rstrip(chr(10))}\n"
+             f"<!-- lw:section {name} end -->\n")
+    text = text or ""
+    found = list(_SECTION_RE.finditer(text))
+    for m in found:
+        if m.group(1) == name:
+            return text[:m.start()] + block + text[m.end():]
+    if found:
+        pos = found[-1].end()
+        return text[:pos] + "\n" + block + text[pos:]
+    if not text.startswith("# "):
+        text = TITLE + "\n\n" + text
+    nl = text.find("\n")
+    if nl < 0:
+        text, nl = text + "\n", len(text)
+    pos = nl + 1
+    if text[pos:pos + 1] != "\n":
+        text = text[:pos] + "\n" + text[pos:]
+    pos += 1
+    return text[:pos] + block + "\n" + text[pos:]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="lw_review_queue.py")
     ap.add_argument("--state", default=str(STATE))
@@ -110,8 +146,12 @@ def main(argv=None) -> int:
         return 1
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    page = render(rows, str(generated))
+    if out.is_file():
+        for name, body in sections(out.read_text(encoding="ascii", errors="replace")):
+            page = splice_section(page, name, body)
     tmp = out.with_name(out.name + ".tmp")
-    tmp.write_bytes(render(rows, str(generated)).encode("ascii"))
+    tmp.write_bytes(page.encode("ascii", "replace"))
     tmp.replace(out)
     print(f"review queue: {len(rows)} waiting -> {out.name}")
     return 0
