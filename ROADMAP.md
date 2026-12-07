@@ -727,6 +727,10 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
      (already at tools/models/animagine-xl-4.0) in a plain-model inpaint workflow as the
      zero-download control; run the mandated 5-image eye-repair benchmark
      (CLEANING_INPAINT.md) and record each candidate's licence (RESTORATION_PLAN 9 re-check).
+  STEPS 1-2 DONE 2026-12-07 (LEDGER 410): ComfyUI cu128 + Impact Pack/Subpack + FBCNN at
+     <sidecar-drive>:\Sidecars\LW\ComfyUI; 4 checkpoints x 5 images x 2 param sets benched
+     (docs/research/2026-12-07-face-bringup-bench.md); provisional winner Illustrious-XL v2.0 at
+     guide 1024 / max 2048 / denoise 0.30; helper tools/lw_comfy.py (not yet wired into the pass).
   3. The operator picks the checkpoint from the benchmark frames (likeness, eyes,
      register; ADR-011 precedent) and the pick goes in an ADR.
   4. Select the slugs whose eye checks flag them, `lw_pipeline.py reopen <slug> --to final

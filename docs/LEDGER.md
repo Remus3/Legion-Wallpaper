@@ -31,6 +31,33 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+410. DONE **2026-12-07 (FACE-BRINGUP steps 1-2: ComfyUI cu128 install + 4-checkpoint face-repair bench; commit in this entry's commit).**
+   INSTALL (outside the repo): ComfyUI git 237920d in a py3.12 venv, torch 2.11.0+cu128 (sm_120 OK on the RTX 5070),
+   Impact Pack ae36fec + Impact Subpack b4bf952 (ultralytics 8.4.229) + ComfyUI-FBCNN c737c93, at
+   <sidecar-drive>:\Sidecars\LW\ComfyUI (E: had 809 GB free, C: 42 GB). Detectors: face_yolov8m (Apache-2.0),
+   Anzhc Face seg v4 + Eyes seg hd (AGPL-3.0, local use only). Animagine XL 4.0 read in place via extra_model_paths.
+   Git + venv + official cu128 wheels chosen over the portable 7z (same upstream, smaller supply-chain surface).
+   CHECKPOINTS (all public, no credentials, gated skips: none): Animagine XL 4.0 opt (control), Illustrious-XL v2.0
+   (HF, openrail-m), NoobAI-XL v1.1 eps (HF, fair-ai-public-license-1.0-sd), WAI-illustrious-SDXL v17 (Civitai 827184,
+   sha256 matches the API).
+   BENCH: copies of 5 _finalinitial frames (face 715/552/312/284/167 px), masked FaceDetailer, fixed seed, 2 parameter
+   sets x 4 models = 40 runs under the GPU mutex, headless localhost server, CREATE_NO_WINDOW. G2 outside-mask
+   identity 40/40 (0 changed px outside the 8 px-dilated mask); G1 fails only on face softening of the 715 px face
+   (lap_ratio 0.91-0.94 < 0.95), plus one set-A band_delta 4e-5. Set B (guide 1024 / max 2048 / denoise 0.30) halves
+   face LPIPS (0.12 -> 0.05) and removed iris colour drift seen in set A. Blind independent sub-agent review of
+   shuffled crop sheets: rank-sum over both sets Illustrious v2.0 17, Animagine 20, WAI 20, NoobAI 23; no model
+   clearly improved an already-clean face; Sona skin darkens on every model.
+   PICK (provisional, adjudicated here; operator pick + ADR = ROADMAP step 3): Illustrious-XL v2.0 at set B.
+   Alternatives: Animagine (runner-up, zero-download fallback), WAI (best face lap 0.723 but Civitai merge),
+   NoobAI (last visually). Why: best blind rank, metrics within noise, most permissive licence of the family.
+   CODE: tools/lw_comfy.py (workflow builder, localhost server argv inside the LW port block, no-console popen
+   kwargs, injectable submit-and-poll, comfy_dir() via lw_paths) + tests/test_lw_comfy.py (12), RED first
+   (collection error, module absent), then green; ruff clean. NOT yet wired into lw_final_pass (next step in the
+   bench doc: iris-hue / skin-tone / face-lap per-edit checks and eye-flag gating first, then wire test-first).
+   Tier-1 gate run: 121 passed, 1 failed = tests/test_no_absolute_machine_paths.py on tools/lw_presort.py:359
+   (commit ecfbc37, another agent's), not this change. Doc: docs/research/2026-12-07-face-bringup-bench.md.
+   No pipeline image approved, moved or written; no weights or image bytes in the repo.
+
 409. DONE **2026-12-07 (operator order: dedup + intake of 866 loose files in 0.Originals; docs-only, image data gitignored).**
    866 files (786 Riot CMS `<sha1>-WxH`, 80 DeviantArt). Read-only index first: 3541 stage files sha256,
    1956 manifest-recorded hashes, 754 manifest names, pHash/dHash corpus of 754 backup originals via
