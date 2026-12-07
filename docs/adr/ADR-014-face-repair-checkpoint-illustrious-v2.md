@@ -45,6 +45,26 @@ mask identity) or is reverted.
 Why: best combined blind rank, metrics within noise of the field, and the most
 permissive licence (openrail-m card) of the Illustrious/NoobAI family.
 
+Eye redraw option (2026-12-07, `docs/research/2026-12-07-eye-redraw.md`,
+still Proposed, default OFF): the face pass at denoise 0.30 never redraws a
+broken eye (LEDGER 415). With `face_repair.eye_redraw` = true, a flagged face
+is instead edited eye-only: the eye masks dilated 0.2 x eye size, a crop 3x
+that region upscaled to 1024 px long side, a soft (6 px blur) mask, core
+ComfyUI InpaintModelConditioning + DifferentialDiffusion + KSampler with the
+same checkpoint at denoise **0.6** (28 steps, cfg 5, dpmpp_2m karras, eye-only
+prompt, no colour tag), Lanczos downscale, paste feathered inside the eye
+region, then the eye guard (no hue lock): iris hue <= 20 deg and eye-region edge acutance ratio >=
+0.85 (the face-wide laplacian floor is not this edit's gate). Outside the
+accepted eye regions the frame is the input bit for bit. It fixes structurally
+broken eyes (224f and the soraka poster in blind review) and makes fine or
+mildly flawed eyes worse (the hue guard reverts 5 of those 8), so it is for operator-confirmed broken eyes (`flag_slugs`),
+not the cheap specular gate alone. Rejected for this job: an Impact
+DetailerForEach eye pass at 0.45-0.65 (shapes survive, "same" in blind
+review), the Fooocus inpaint patch (noise and colour blow-out on Illustrious),
+face 0.30 then eye chained (softens the face, leaks outside the eye), a colour
+tag in the prompt (read off the eye mask it picks lid colours), a hue lock
+as default (recolours sclera and lids, makes the hue guard circular).
+
 Scope: this ADR does NOT touch ADR-011. The lw-gen generation base stays
 Animagine XL 4.0; this decision covers only the stage-3 face-repair
 checkpoint, a different job (masked low-denoise repair of an existing face,
@@ -59,7 +79,10 @@ so a clean face is never softened for nothing.
 most edits on clean faces by design (the bench showed softening on every run).
 **Watch for:** the eye-check flag rules and the guard thresholds are
 UNVALIDATED heuristics (AUDIT_GATES 3.5) until calibrated against operator
-verdicts on real flagged faces.
+verdicts on real flagged faces. The eye redraw's acutance floor is a weak blur
+detector (a gaussian sigma 1.5 blur passes on 4 of 10 frames) and the hue
+guard passed 3 redraws a blind review called worse: every accepted eye
+redraw still needs the operator's eye.
 
 **Reverse if:** the operator picks another checkpoint from the bench crop
 sheets, or a re-bench on eye-flagged faces (ROADMAP FACE-BRINGUP step 4)

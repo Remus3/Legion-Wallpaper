@@ -284,3 +284,113 @@ class _NoLock:
 
     def __exit__(self, *a):
         return False
+
+
+# ---------------------------------------------------------------- eye redraw
+# LEDGER 415 follow-up (docs/research/2026-12-07-eye-redraw.md): a broken eye
+# is redrawn by inpainting an upscaled eye crop under a soft LW-built mask at a
+# higher denoise than the face repair; core ComfyUI nodes only.
+def _ewf(**kw):
+    return lc.eye_inpaint_workflow("ck.safetensors", "crop.png", "crop_mask.png",
+                                   "eye", seed=9, **kw)
+
+
+def test_eye_workflow_inpaints_the_crop_inside_the_mask():
+    wf = _ewf()
+    ks = _node(wf, "KSampler")["inputs"]
+    assert ks["denoise"] == lc.EYE_DENOISE and ks["seed"] == 9
+    cond_id = next(k for k, n in wf.items()
+                   if n["class_type"] == "InpaintModelConditioning")
+    assert ks["latent_image"] == [cond_id, 2]
+    assert ks["positive"] == [cond_id, 0] and ks["negative"] == [cond_id, 1]
+    assert _node(wf, "InpaintModelConditioning")["inputs"]["noise_mask"] is True
+    dd_id = next(k for k, n in wf.items() if n["class_type"] == "DifferentialDiffusion")
+    assert ks["model"] == [dd_id, 0]  # soft mask edge, not a hard seam
+    loads = sorted(n["inputs"]["image"] for n in wf.values()
+                   if n["class_type"] == "LoadImage")
+    assert loads == ["crop.png", "crop_mask.png"]
+    assert "FaceDetailer" not in repr(wf)  # the face is not resampled
+    assert _node(wf, "SaveImage")["inputs"]["filename_prefix"] == "eye"
+
+
+def test_eye_workflow_uses_core_nodes_only():
+    """A custom inpaint pack is not a dependency (Fooocus patch rejected)."""
+    core = {"CheckpointLoaderSimple", "LoadImage", "ImageToMask", "CLIPTextEncode",
+            "InpaintModelConditioning", "DifferentialDiffusion", "KSampler",
+            "VAEDecode", "SaveImage"}
+    assert {n["class_type"] for n in _ewf().values()} <= core
+
+
+def test_eye_workflow_denoise_range_and_no_photo_restorer():
+    for bad in (0.2, 0.85):
+        with pytest.raises(ValueError):
+            _ewf(denoise=bad)
+    blob = repr(_ewf()).lower()
+    for banned in ("codeformer", "gfpgan", "facerestore"):
+        assert banned not in blob
+
+
+def test_repair_eyes_holds_lock_copies_image_and_mask(tmp_path):
+    src, msk = tmp_path / "s.png", tmp_path / "s_eyemask.png"
+    src.write_bytes(b"png")
+    msk.write_bytes(b"msk")
+    order = []
+
+    class Lock:
+        def __enter__(self):
+            order.append("lock")
+
+        def __exit__(self, *a):
+            order.append("unlock")
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def srv(cdir, out_dir, in_dir):
+        order.append("server")
+        assert (in_dir / src.name).read_bytes() == b"png"
+        assert (in_dir / msk.name).read_bytes() == b"msk"
+        assert out_dir.is_absolute() and in_dir.is_absolute()
+        (out_dir / "eye_00001_.png").write_bytes(b"i")
+        yield "http://h"
+        order.append("stop")
+
+    def run(base, wf):
+        order.append("run")
+        d = next(n for n in wf.values() if n["class_type"] == "KSampler")
+        assert d["inputs"]["seed"] == 5 and d["inputs"]["denoise"] == 0.5
+        return {"image": ["eye_00001_.png"], "mask": []}
+
+    img = lc.repair_eyes(src, msk, tmp_path / "w", "ck", seed=5, denoise=0.5,
+                         comfy_root=tmp_path, server_cm=srv, run=run, lock=Lock)
+    assert order == ["server", "lock", "run", "unlock", "stop"]
+    assert img.name == "eye_00001_.png"
+
+
+def test_server_never_reuses_a_port_another_comfyui_already_serves(tmp_path):
+    """2026-12-07 eye-redraw run: two LW ComfyUI servers both took
+    next_free(); the second died on the bound port while its health poll was
+    answered by the FIRST server, so its prompts would have gone there."""
+    busy = lw_ports.next_free()
+    spawned = []
+
+    def popen(argv, **kw):
+        spawned.append(int(argv[argv.index("--port") + 1]))
+        return _Proc()
+
+    def get(url):
+        if f":{busy}/" in url or spawned:
+            return {}
+        raise OSError("free")
+
+    with lc.server(tmp_path, tmp_path / "o", tmp_path / "i", popen=popen,
+                   http_get=get, sleep=lambda s: None,
+                   kill=lambda pid: None) as base:
+        assert spawned and spawned[0] != busy and lw_ports.in_block(spawned[0])
+        assert base.endswith(f":{spawned[0]}")
+    with pytest.raises(lc.ComfyError):
+        with lc.server(tmp_path, tmp_path, tmp_path, port=busy,
+                       popen=popen, http_get=lambda u: {},
+                       sleep=lambda s: None, kill=lambda pid: None):
+            pass
+    assert len(spawned) == 1  # the explicit busy port was never spawned on

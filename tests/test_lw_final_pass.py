@@ -655,3 +655,48 @@ def test_process_slug_save_working_carries_provenance(tmp_path, monkeypatch):
         np.packbits(info["mask"]).tobytes()).hexdigest()
     assert params["deband"]["guard_zone"] == fp.GUARD_ZONE
     assert len(params["tool_version"]["file_sha256"]) == 64
+
+
+# ---------------------------------------------------------------- eye redraw
+# docs/research/2026-12-07-eye-redraw.md: face_repair.eye_redraw switches the
+# flagged-face edit from the FaceDetailer pass (keeps a broken eye's shape) to
+# the eye-only crop inpaint; same gate, same degraded modes, OFF by default.
+def test_face_config_eye_redraw_defaults_off():
+    c = fp.load_face_config(Path("does-not-exist.json"))
+    assert c["eye_redraw"] is False
+    assert c["eye_denoise"] == fp.lw_comfy.EYE_DENOISE
+    assert fp.load_face_config(fp.FACE_CONFIG)["eye_redraw"] is False
+
+
+def test_face_pass_eye_redraw_mode_uses_the_eye_inpaint_not_facedetailer(tmp_path):
+    fd_repair, fd_calls = _repair_writer(tmp_path, lambda px: px)
+    eye_calls = []
+
+    def eye_repair(crop_path, mask_path, work_dir, ckpt, *, seed, denoise):
+        eye_calls.append((ckpt, seed, denoise))
+        crop = np.asarray(Image.open(crop_path).convert("RGB")).copy()
+        h = crop.shape[0]
+        crop[h // 2 - 3:h // 2 + 3, :] = 30  # a crisp new lid line
+        Path(work_dir).mkdir(parents=True, exist_ok=True)
+        out = Path(work_dir) / "eye.png"
+        Image.fromarray(crop).save(out)
+        return out
+
+    src = _face_frame(highlights=5)  # flagged
+    out, info = fp.face_pass("s", src, tmp_path, _cfg(eye_redraw=True),
+                             detect=lambda p: _face_det(), repair=fd_repair,
+                             ready=lambda cfg: "ck.safetensors",
+                             eye_repair=eye_repair)
+    assert fd_calls == []
+    assert eye_calls == [("ck.safetensors", fp.FACE_SEED, fp.lw_comfy.EYE_DENOISE)]
+    assert info["mode"] == "eye" and info["face_repair"] == "applied"
+    assert fg.outside_identity_px(src, out, info["union_mask"]) == 0
+
+
+def test_face_pass_eye_redraw_comfy_error_degrades(tmp_path):
+    def boom(*a, **k):
+        raise fp.lw_comfy.ComfyError("status 'error'")
+    out, info = fp.face_pass("s", _face_frame(highlights=5), tmp_path,
+                             _cfg(eye_redraw=True), detect=lambda p: _face_det(),
+                             ready=lambda cfg: "ck.safetensors", eye_repair=boom)
+    assert info["face_repair"] == "skipped" and info["reason"] == "comfy_error"

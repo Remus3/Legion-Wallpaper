@@ -1,12 +1,14 @@
 {
   "schema": 1,
-  "note": "Stage-3 final pass. face_repair is ADR-014 (Proposed - pending operator ratification): it stays disabled until the operator ratifies; flipping enabled is the ratification act. Gating, guards and thresholds: tools/lw_face_guard.py; bench: docs/research/2026-12-07-face-bringup-bench.md.",
+  "note": "Stage-3 final pass. face_repair is ADR-014 (Proposed - pending operator ratification): it stays disabled until the operator ratifies; flipping enabled is the ratification act. Gating, guards and thresholds: tools/lw_face_guard.py; bench: docs/research/2026-12-07-face-bringup-bench.md. eye_redraw (off) swaps the flagged-face FaceDetailer edit for the eye-only crop inpaint: docs/research/2026-12-07-eye-redraw.md.",
   "face_repair": {
     "enabled": false,
     "checkpoint": "Illustrious-XL-v2.0.safetensors",
     "fallback": "animagine-xl-4.0-opt.safetensors",
     "denoise": 0.30,
     "seed": 20261207,
-    "flag_slugs": {}
+    "flag_slugs": {},
+    "eye_redraw": false,
+    "eye_denoise": 0.6
   }
 }

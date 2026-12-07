@@ -130,6 +130,7 @@ ACQUIRE_SITES = [
     # prompt only; the server process is spawned before the hold (idle, no
     # model), so no python child starts while holding.
     ("lw_comfy.py", "repair_faces"),
+    ("lw_comfy.py", "repair_eyes"),
 ]
 
 # (file, class, method) for acquisitions that live on a METHOD. _funcs() keys on

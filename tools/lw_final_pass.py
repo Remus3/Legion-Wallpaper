@@ -107,6 +107,10 @@ FACE_DEFAULTS = {
     "denoise": lw_comfy.DEFAULT_DENOISE,
     "seed": FACE_SEED,
     "flag_slugs": {},    # slug -> [eye flag reasons] from operator / vision
+    # eye-only redraw instead of the FaceDetailer pass on flagged faces
+    # (docs/research/2026-12-07-eye-redraw.md); OFF until ratified
+    "eye_redraw": False,
+    "eye_denoise": lw_comfy.EYE_DENOISE,
 }
 
 
@@ -542,7 +546,8 @@ def _repair(src_path, work_dir, ckpt, seed, denoise):
                                  denoise=denoise)
 
 
-def face_pass(slug, src, work_dir, cfg, detect=None, repair=None, ready=None):
+def face_pass(slug, src, work_dir, cfg, detect=None, repair=None, ready=None,
+              eye_repair=None):
     """Gated, guarded face repair on one RGB uint8 frame -> (out8, info).
 
     Never raises for a missing or failing ComfyUI: every such path returns
@@ -575,6 +580,9 @@ def face_pass(slug, src, work_dir, cfg, detect=None, repair=None, ready=None):
     if not any(c["flagged"] for c in checks):
         return src, {"face_repair": "none_flagged", **base, "accepted": 0,
                      "faces": checks}
+    if cfg.get("eye_redraw") is True:
+        return _eye_redraw_pass(src, det, work_dir, ckpt, cfg, base, extra,
+                                eye_repair)
     try:
         img_p, mask_p = (repair or _repair)(src_path, work_dir, ckpt,
                                             seed=base["seed"],
@@ -595,6 +603,28 @@ def face_pass(slug, src, work_dir, cfg, detect=None, repair=None, ready=None):
         return src, {"face_repair": "skipped", "reason": "comfy_shape"}
     out, rep = lw_face_guard.face_stage(src, edited, mask, det,
                                         extra_flags=extra)
+    return out, {"face_repair": "applied" if rep["accepted"] else "all_reverted",
+                 **base, "accepted": rep["accepted"], "faces": rep["faces"],
+                 "leak_px": rep["leak_px"], "union_px": rep["union_px"],
+                 "union_mask": rep["union_mask"]}
+
+
+def _eye_redraw_pass(src, det, work_dir, ckpt, cfg, base, extra, eye_repair):
+    """face_repair.eye_redraw: eye-only crop inpaint on the flagged faces
+    (lw_face_guard.redraw_eyes), same degraded modes as the face pass."""
+    base = {**base, "mode": "eye", "denoise": float(cfg["eye_denoise"])}
+    try:
+        out, rep = lw_face_guard.redraw_eyes(
+            src, det, Path(work_dir) / "eyes", ckpt, seed=base["seed"],
+            denoise=base["denoise"], extra_flags=extra, repair=eye_repair)
+    except GpuBusy as exc:
+        print(f"eye redraw: {exc}", file=sys.stderr)
+        return src, {"face_repair": "skipped", "reason": "gpu_busy",
+                     "error_log": str(exc)[:300]}
+    except (lw_comfy.ComfyError, TimeoutError, OSError, ValueError) as exc:
+        print(f"eye redraw failed: {exc}", file=sys.stderr)
+        return src, {"face_repair": "skipped", "reason": "comfy_error",
+                     "error_log": str(exc)[:300]}
     return out, {"face_repair": "applied" if rep["accepted"] else "all_reverted",
                  **base, "accepted": rep["accepted"], "faces": rep["faces"],
                  "leak_px": rep["leak_px"], "union_px": rep["union_px"],

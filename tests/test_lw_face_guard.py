@@ -360,3 +360,226 @@ def test_module_never_names_a_photo_face_restorer():
     for banned in ("import codeformer", "import gfpgan", "from gfpgan",
                    "from codeformer"):
         assert banned not in code
+
+
+# ---------------------------------------------------------------- eye redraw
+# LEDGER 415: face repair at denoise 0.30 never redraws a broken eye. The eye
+# redraw (docs/research/2026-12-07-eye-redraw.md) edits only a dilated eye
+# region, so the face-wide laplacian is the wrong gate: it is read on the eye
+# region instead, plus the iris hue, and the composite is the input outside
+# the accepted eye regions.
+def _blur_box(img, box, k=5):
+    """Box-blur the pixels of `box` (k x k mean), returns a new array."""
+    out = img.astype(np.float64).copy()
+    x0, y0, x1, y1 = (int(v) for v in box)
+    pad = np.pad(out, ((k, k), (k, k), (0, 0)), mode="edge")
+    acc = np.zeros_like(out)
+    for dy in range(-(k // 2), k // 2 + 1):
+        for dx in range(-(k // 2), k // 2 + 1):
+            acc += pad[k + dy:k + dy + out.shape[0], k + dx:k + dx + out.shape[1]]
+    acc /= k * k
+    out[y0:y1, x0:x1] = acc[y0:y1, x0:x1]
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+def _hue_shift_box(img, box, deg):
+    out = img.copy()
+    x0, y0, x1, y1 = (int(v) for v in box)
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            r, g, b = (out[y, x] / 255.0).tolist()
+            h, s, v = colorsys.rgb_to_hsv(r, g, b)
+            out[y, x] = np.round(np.array(colorsys.hsv_to_rgb(
+                (h + deg / 360.0) % 1.0, s, v)) * 255)
+    return out
+
+
+def test_eye_redraw_mask_covers_both_eyes_dilated_and_stays_local():
+    shape = (H, W, 3)
+    eyes = _det()["eyes"]
+    m = fg.eye_redraw_mask(shape, eyes, frac=0.2)
+    for x0, y0, x1, y1 in (EYE_L, EYE_R):
+        assert m[int(y0):int(y1), int(x0):int(x1)].all()
+        assert m[int(y0) - 6, int((x0 + x1) / 2)]  # 0.2 x 60 px = 12 px margin
+    assert not m[int(EYE_L[1]) - 30, int(EYE_L[0])]
+    assert not m[:150].any() and not m[300:].any()
+
+
+def test_eye_region_lap_reads_eye_blur_the_face_crop_dilutes():
+    ref = _face_img()
+    region = fg.eye_redraw_mask(ref.shape, _det()["eyes"], frac=0.2)
+    assert fg.eye_region_lap(ref, ref, region) == pytest.approx(1.0)
+    soft = _blur_box(ref, EYE_L)
+    soft = _blur_box(soft, EYE_R)
+    assert fg.eye_region_lap(ref, soft, region) < 0.6
+    sharp_ref = _blur_box(_blur_box(ref, EYE_L), EYE_R)
+    assert fg.eye_region_lap(sharp_ref, ref, region) > 1.5
+
+
+def test_guard_eye_edit_passes_a_crisp_same_hue_redraw():
+    ref = _blur_box(_blur_box(_face_img(), EYE_L), EYE_R)  # broken = mushy
+    out = _face_img()                                     # crisp redraw
+    shape = ref.shape
+    region = fg.eye_redraw_mask(shape, _det()["eyes"], frac=0.2)
+    ems = [fg.box_mask(shape, EYE_L), fg.box_mask(shape, EYE_R)]
+    g = fg.guard_eye_edit(ref, out, region, ems)
+    assert g["verdict"] == "PASS", g
+    assert g["eye_acut"] > 1.0
+    assert "face_lap" not in g  # the face-wide floor is not this edit's gate
+
+
+def test_guard_eye_edit_fails_iris_drift_and_eye_softening():
+    ref = _face_img(iris_hue=120.0)
+    shape = ref.shape
+    region = fg.eye_redraw_mask(shape, _det()["eyes"], frac=0.2)
+    ems = [fg.box_mask(shape, EYE_L), fg.box_mask(shape, EYE_R)]
+    drift = _face_img(iris_hue=200.0)
+    g = fg.guard_eye_edit(ref, drift, region, ems)
+    assert g["verdict"] == "FAIL"
+    assert any(r.startswith("iris_hue") for r in g["reasons"])
+    soft = _blur_box(_blur_box(ref, EYE_L), EYE_R)
+    g = fg.guard_eye_edit(ref, soft, region, ems)
+    assert g["verdict"] == "FAIL"
+    assert any(r.startswith("eye_acut") for r in g["reasons"])
+
+
+def test_iris_hue_lock_pulls_a_drifted_iris_back_inside_its_mask_only():
+    ref = _face_img(iris_hue=120.0)
+    shape = ref.shape
+    ems = [fg.box_mask(shape, EYE_L), fg.box_mask(shape, EYE_R)]
+    drift = _hue_shift_box(_hue_shift_box(ref, EYE_L, 40), EYE_R, 40)
+    locked = fg.iris_hue_lock(ref, drift, ems)
+    for m in ems:
+        h0, _ = fg.iris_hue(ref, m)
+        h1, _ = fg.iris_hue(locked, m)
+        assert fg.hue_delta(h0, h1) < 3.0
+    union = ems[0] | ems[1]
+    assert np.array_equal(locked[~union], drift[~union])
+
+
+def test_eye_stage_composes_only_accepted_eye_regions():
+    ref, det, _ = _two_faces()  # face A flagged (5 highlights), face B clean
+    edited = ref.copy()
+    for b in (EYE_L, EYE_R, [600.0, 400.0, 650.0, 425.0]):
+        x0, y0, x1, y1 = (int(v) for v in b)
+        edited[y0 + 2:y0 + 4, x0 + 2:x1 - 2] = 40  # a new crisp lid line
+    out, rep = fg.eye_stage(ref, edited, det)
+    states = [f["state"] for f in rep["faces"]]
+    assert states == ["accepted", "not_flagged"]
+    union = rep["union_mask"]
+    assert union.any()
+    assert fg.outside_identity_px(ref, out, union) == 0
+    xb0, yb0, xb1, yb1 = (int(v) for v in [600.0, 400.0, 650.0, 425.0])
+    assert np.array_equal(out[yb0:yb1, xb0:xb1], ref[yb0:yb1, xb0:xb1])
+    assert rep["leak_px"] > 0  # face B's edit lies outside every accepted region
+
+
+def test_eye_stage_reverts_a_drifted_face_and_skips_small_faces():
+    ref, det, _ = _two_faces()
+    drift = _hue_shift_box(_hue_shift_box(ref, EYE_L, 90), EYE_R, 90)
+    out, rep = fg.eye_stage(ref, drift, det, extra_flags=("operator",))
+    assert rep["faces"][0]["state"] == "reverted"  # lock off by default
+    assert np.array_equal(out, ref)
+    out, rep = fg.eye_stage(ref, drift, det, extra_flags=("operator",),
+                            lock=True)
+    assert rep["faces"][0]["state"] == "accepted"  # the opt-in lock restored it
+    m = fg.box_mask(ref.shape, EYE_L)
+    assert fg.hue_delta(fg.iris_hue(ref, m)[0], fg.iris_hue(out, m)[0]) < 3.0
+    small = {"faces": [{"box": [10.0, 10.0, 110.0, 110.0], "conf": 0.9}],
+             "eyes": [{"box": [30.0, 50.0, 50.0, 60.0], "conf": 0.9, "poly": []}]}
+    out, rep = fg.eye_stage(ref, ref, small, extra_flags=("operator",))
+    assert rep["faces"][0]["state"] == "skipped"
+
+
+def test_eye_stage_union_holds_only_the_accepted_face():
+    ref, det, _ = _two_faces()
+    eb_l = [600.0, 400.0, 650.0, 425.0]
+    edited = _hue_shift_box(ref, eb_l, 90)  # face B drifts
+    x0, y0, x1, y1 = (int(v) for v in EYE_L)
+    edited[y0 + 2:y0 + 4, x0 + 2:x1 - 2] = 40  # face A: a crisp lid line
+    out, rep = fg.eye_stage(ref, edited, det, extra_flags=("operator",),
+                            lock=False)
+    assert [f["state"] for f in rep["faces"]] == ["accepted", "reverted"]
+    assert not rep["union_mask"][fg.box_mask(ref.shape, eb_l)].any()
+    assert rep["union_mask"][fg.box_mask(ref.shape, EYE_L)].all()
+
+
+def test_eye_acutance_reads_blur_but_not_a_clean_flat_redraw():
+    """The laplacian ratio grades a clean cel-shaded redraw of a noisy broken
+    eye as 'softer' (bench: 0.38-0.70 on accepted-looking redraws); edge
+    acutance (gradient over local contrast at the strongest edges) does not,
+    and still drops for a real blur."""
+    ref = _face_img()
+    region = fg.eye_redraw_mask(ref.shape, _det()["eyes"], frac=0.2)
+    assert fg.eye_acutance_ratio(ref, ref, region) == pytest.approx(1.0)
+    soft = _blur_box(_blur_box(ref, EYE_L), EYE_R)
+    assert fg.eye_acutance_ratio(ref, soft, region) < fg.EYE_ACUT_FLOOR
+    from PIL import Image
+    rng = np.random.default_rng(7)  # broken eye: smooth upscale mush on the iris
+    mushy = ref.astype(np.float64)
+    for b in (EYE_L, EYE_R):
+        x0, y0, x1, y1 = (int(v) for v in b)
+        h, w = y1 - y0 - 10, x1 - x0 - 2
+        lo = rng.normal(0, 30, size=(h // 4 + 1, w // 4 + 1)).astype(np.float32)
+        blob = np.asarray(Image.fromarray(lo, mode="F").resize(
+            (w, h), Image.Resampling.BILINEAR), dtype=np.float64)
+        mushy[y0 + 9:y1 - 1, x0 + 1:x1 - 1] += blob[..., None]
+    ref = np.clip(mushy, 0, 255).astype(np.uint8)
+    flat = ref.copy()  # noise-free flat-colour eyes with the same crisp edges
+    for b in (EYE_L, EYE_R):
+        x0, y0, x1, y1 = (int(v) for v in b)
+        flat[y0:y1, x0:x1] = _hsv_rgb(120.0, 0.8, 0.6)
+        cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+        flat[cy - 4:cy + 4, cx - 4:cx + 4] = 20
+        flat[y0 + 4:y0 + 8, x0 + 6:x0 + 10] = 252  # same highlight
+    assert fg.eye_region_lap(ref, flat, region) < 0.9  # the lap ratio reads it soft
+    assert fg.eye_acutance_ratio(ref, flat, region) >= fg.EYE_ACUT_FLOOR
+
+
+def test_eye_crop_round_trip_pastes_only_inside_the_region():
+    ref = _face_img()
+    region = fg.eye_redraw_mask(ref.shape, _det()["eyes"], frac=0.2)
+    box, size = fg.eye_crop_box(region, ref.shape, factor=3.0, long_side=1024)
+    x0, y0, x1, y1 = box
+    ys, xs = np.nonzero(region)
+    assert x0 <= xs.min() and xs.max() < x1 and y0 <= ys.min() and ys.max() < y1
+    assert max(size) == 1024 and size[0] % 8 == 0 and size[1] % 8 == 0
+    crop, cmask = fg.eye_crop_inputs(ref, region, box, size)
+    assert crop.shape == (size[1], size[0], 3) and cmask.shape == (size[1], size[0])
+    assert cmask.max() == 255 and cmask.min() == 0
+    redrawn = 255 - crop  # a fake inpaint that changes every crop pixel
+    out = fg.eye_paste(ref, redrawn, box, region)
+    assert fg.outside_identity_px(ref, out, region) == 0
+    changed = np.any(out != ref, axis=-1)
+    assert changed[region].mean() > 0.5  # the eye itself was replaced
+
+
+def test_redraw_eyes_crops_each_target_face_and_composes_through_the_guard(tmp_path):
+    """One inpaint call per flagged face, on its own upscaled crop + mask;
+    unflagged faces are never sent; outside accepted regions out == input."""
+    from PIL import Image
+    ref, det, _ = _two_faces()  # face A flagged, face B clean
+    calls = []
+
+    def repair(crop_path, mask_path, work_dir, ckpt, *, seed, denoise):
+        crop = np.asarray(Image.open(crop_path).convert("RGB")).copy()
+        mask = np.asarray(Image.open(mask_path).convert("L"))
+        assert crop.shape[:2] == mask.shape and max(crop.shape[:2]) == fg.EYE_CROP_LONG
+        calls.append((ckpt, seed, denoise))
+        h = crop.shape[0]
+        crop[h // 2 - 3:h // 2 + 3, :] = 30  # a crisp new lid line
+        Path(work_dir).mkdir(parents=True, exist_ok=True)  # as repair_eyes does
+        out = Path(work_dir) / "out.png"
+        Image.fromarray(crop).save(out)
+        return out
+
+    out, rep = fg.redraw_eyes(ref, det, tmp_path, "ck", seed=3, denoise=0.6,
+                              repair=repair)
+    assert calls == [("ck", 3, 0.6)]
+    assert [f["state"] for f in rep["faces"]] == ["accepted", "not_flagged"]
+    assert fg.outside_identity_px(ref, out, rep["union_mask"]) == 0
+    assert np.any(out != ref)
+    out2, rep2 = fg.redraw_eyes(ref, {"faces": [], "eyes": []}, tmp_path, "ck",
+                                seed=3, denoise=0.6, repair=repair)
+    assert rep2["eye_redraw"] == "none_flagged" and np.array_equal(out2, ref)
+    assert len(calls) == 1

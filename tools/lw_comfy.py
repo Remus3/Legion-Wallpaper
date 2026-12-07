@@ -82,6 +82,51 @@ def facedetailer_workflow(ckpt, image_name, prefix, *, seed, denoise=DEFAULT_DEN
     }
 
 
+# Eye redraw (docs/research/2026-12-07-eye-redraw.md, LEDGER 415 follow-up):
+# the face pass at 0.30 keeps a broken eye's shape, so a flagged face's eyes
+# are redrawn on their own. Python crops the eye region (lw_face_guard.
+# eye_crop_box, x EYE_CROP_FACTOR around the eye mask), upscales it so the long
+# side is EYE_CROP_LONG px and blurs the mask; ComfyUI inpaints the crop with
+# core nodes only (InpaintModelConditioning + DifferentialDiffusion + KSampler)
+# at EYE_DENOISE; Python downscales, pastes inside the eye region and guards
+# the result (lw_face_guard.redraw_eyes / eye_stage). Bench: an Impact
+# DetailerForEach eye pass at 0.45-0.55 kept broken shapes ("same" in blind
+# review); the Fooocus inpaint patch wrecked Illustrious output; a colour tag
+# in the prompt (read off the eye mask) pushed wrong colours.
+EYE_DENOISE = 0.6
+EYE_DENOISE_RANGE = (0.3, 0.8)  # below: shape survives; above: a new eye style
+EYE_POSITIVE = ("masterpiece, best quality, very aesthetic, absurdres, close-up, "
+                "detailed eyes, beautiful eyes, black pupils, eyelashes, clean lineart")
+
+
+def eye_inpaint_workflow(ckpt, crop_name, mask_name, prefix, *, seed,
+                         denoise=EYE_DENOISE, steps=28, cfg=5.0,
+                         positive=EYE_POSITIVE, negative=NEGATIVE):
+    """API graph: upscaled eye crop + soft mask -> masked inpaint -> save."""
+    lo, hi = EYE_DENOISE_RANGE
+    if not lo <= denoise <= hi:
+        raise ValueError(f"eye denoise {denoise} outside {EYE_DENOISE_RANGE}")
+    return {
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt}},
+        "2": {"class_type": "LoadImage", "inputs": {"image": crop_name}},
+        "3": {"class_type": "LoadImage", "inputs": {"image": mask_name}},
+        "4": {"class_type": "ImageToMask", "inputs": {"image": ["3", 0], "channel": "red"}},
+        "5": {"class_type": "CLIPTextEncode", "inputs": {"text": positive, "clip": ["1", 1]}},
+        "6": {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": ["1", 1]}},
+        "7": {"class_type": "InpaintModelConditioning", "inputs": {
+            "positive": ["5", 0], "negative": ["6", 0], "vae": ["1", 2],
+            "pixels": ["2", 0], "mask": ["4", 0], "noise_mask": True}},
+        "8": {"class_type": "DifferentialDiffusion", "inputs": {"model": ["1", 0]}},
+        "9": {"class_type": "KSampler", "inputs": {
+            "model": ["8", 0], "seed": int(seed), "steps": int(steps), "cfg": float(cfg),
+            "sampler_name": "dpmpp_2m", "scheduler": "karras", "positive": ["7", 0],
+            "negative": ["7", 1], "latent_image": ["7", 2], "denoise": float(denoise)}},
+        "10": {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["1", 2]}},
+        "11": {"class_type": "SaveImage", "inputs": {"images": ["10", 0],
+                                                    "filename_prefix": prefix}},
+    }
+
+
 def server_cmd(comfy_dir, port, out_dir, in_dir):
     """ComfyUI main.py argv bound to 127.0.0.1 on a port inside LW's block."""
     if not lw_ports.in_block(port):
@@ -167,6 +212,31 @@ def kill_tree(pid):
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
+def _answers(port, http_get):
+    try:
+        http_get(f"http://127.0.0.1:{port}/system_stats")
+        return True
+    except OSError:
+        return False
+
+
+def _free_port(port, http_get):
+    """`port` if nothing answers on it, else ComfyError; with port None the
+    first unallocated LW-block port nothing answers on. A second server on a
+    port another ComfyUI holds dies on bind while its health poll is answered
+    by the first one (eye-redraw run 2026-12-07)."""
+    if port is not None:
+        if _answers(port, http_get):
+            raise ComfyError(f"port {port} already serves a ComfyUI")
+        return port
+    lo, hi = lw_ports.LW_BLOCK
+    taken = set(lw_ports.ALLOCATIONS.values())
+    for p in range(lo, hi + 1):
+        if p not in taken and not _answers(p, http_get):
+            return p
+    raise ComfyError(f"no free port in LW block {lw_ports.LW_BLOCK}")
+
+
 @contextmanager
 def server(root, out_dir, in_dir, *, port=None, popen=subprocess.Popen,
            http_get=_http_get, sleep=time.sleep, clock=time.monotonic,
@@ -175,7 +245,7 @@ def server(root, out_dir, in_dir, *, port=None, popen=subprocess.Popen,
     base URL, always kill the process tree on exit."""
     root = Path(root)
     out_dir, in_dir = Path(out_dir).resolve(), Path(in_dir).resolve()
-    port = port if port is not None else lw_ports.next_free()
+    port = _free_port(port, http_get)
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     Path(in_dir).mkdir(parents=True, exist_ok=True)
     log = open(log_path, "ab") if log_path else subprocess.DEVNULL  # noqa: SIM115
@@ -237,3 +307,36 @@ def repair_faces(image_path, work_dir, ckpt, *, seed, denoise=DEFAULT_DENOISE,
     if not files["image"] or not files["mask"]:
         raise ComfyError(f"comfy returned no image/mask: {files}")
     return out_dir / files["image"][-1], out_dir / files["mask"][-1]
+
+
+def repair_eyes(image_path, mask_path, work_dir, ckpt, *, seed,
+                denoise=EYE_DENOISE, comfy_root=None,
+                server_cm=None, run=run_prompt, lock=None, prefix="eye"):
+    """Copy an eye crop and its mask into a scratch input dir, run the eye
+    inpaint on a headless server, return the inpainted crop path. Same GPU
+    mutex contract as repair_faces: server spawned outside the hold, the hold
+    spans only the prompt. `lock` is a test seam."""
+    image_path, mask_path = Path(image_path).resolve(), Path(mask_path).resolve()
+    work_dir = Path(work_dir).resolve()
+    root = Path(comfy_root) if comfy_root is not None else comfy_dir()
+    in_dir, out_dir = work_dir / "comfy_in", work_dir / "comfy_out"
+    in_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(image_path, in_dir / image_path.name)
+    shutil.copyfile(mask_path, in_dir / mask_path.name)
+    wf = eye_inpaint_workflow(ckpt, image_path.name, mask_path.name, prefix,
+                              seed=seed, denoise=denoise)
+    if server_cm is None:
+        def server_cm(r, o, i):
+            return server(r, o, i, log_path=work_dir / "comfy_server.log")
+    with server_cm(root, out_dir, in_dir) as base:
+        if lock is not None:  # test seam
+            with lock():
+                files = run(base, wf)
+        else:
+            import lw_g1_gate
+            with lw_g1_gate.gpu_lock("cuda"):
+                files = run(base, wf)
+    if not files["image"]:
+        raise ComfyError(f"comfy returned no image: {files}")
+    return out_dir / files["image"][-1]

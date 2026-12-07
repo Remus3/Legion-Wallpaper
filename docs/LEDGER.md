@@ -31,6 +31,44 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+417. DONE **2026-12-07 (EYE-REDRAW: eye-only crop inpaint that actually redraws a broken eye, behind face_repair.eye_redraw = false; ADR-014 text updated, still Proposed; commit in this entry's commit).**
+   PREMISE (LEDGER 415) VERIFIED: the face pass at 0.30 keeps broken eye shapes. Research (web, cited in
+   docs/research/2026-12-07-eye-redraw.md) + 13 arms on scratch copies of the 10 FLAG candidates, Illustrious-XL v2.0,
+   seed 20261207, ComfyUI headless under the GPU mutex (per slug, /free before release) beside a first-pass batch.
+   ARMS: Impact MaskToSEGS+DetailerForEach eye pass 0.45/0.55/0.65 (shapes survive at <= 0.55, star irises at 0.65);
+   + DifferentialDiffusion (byte-identical: Impact applies it already); face 0.30 -> eye chained (face softens, 81-144k px
+   outside the eye change); colour tag read off the eye mask (wrong on 3/10, pushed red/blue irises); Fooocus inpaint
+   patch (installed comfyui-inpaint-nodes 5b76817 + lllyasviel/fooocus_inpaint, ungated; noise + cyan blow-out on
+   Illustrious, rejected); crop inpaint with core nodes 0.5/0.6/0.7/0.6@1536 (real redraws); hue lock. Not tested:
+   ControlNet tile/lineart, IP-Adapter, NoobAI inpaint ControlNet (reasons in the doc). Gated skips: none.
+   BLIND REVIEW (independent sub-agent, shuffled letters, key withheld) of E45/E55/E65p/PL60n/PL70n: only the crop
+   inpaint fixed broken eyes (224f best, soraka poster), Impact arms "same" on broken eyes; every arm worse on most
+   fine/mild eyes (mostly colour). Hue lock rejected as default after a live run: it rotates sclera/lid pixels (266f
+   blue iris -> violet, green sclera) and makes the hue guard circular; WITHOUT it the iris-hue guard reverts 5 of the
+   8 bad redraws and keeps both fixes.
+   GATE: face-wide lap floor is the wrong gate (0.96-1.03 on every eye arm); eye-region laplacian too (clean redraws
+   0.38-0.70 = the gaussian sigma-0.7 band). New eye_acutance_ratio (gradient / local range at the top 5 pct edges),
+   floor 0.85: all 50 bench redraw composites >= 0.89; weak on blur (sigma 1.0/1.5/2.5 caught on 5/6/5 of 10) - said so.
+   CODE: lw_comfy.eye_inpaint_workflow (core InpaintModelConditioning + DifferentialDiffusion + KSampler, denoise 0.6,
+   range 0.3-0.8) + repair_eyes (GPU-mutex ACQUIRE_SITES entry added); lw_face_guard eye_redraw_mask / eye_crop_box /
+   eye_crop_inputs / eye_paste (alpha ramp inside the region) / eye_acutance_ratio / guard_eye_edit / eye_targets /
+   eye_stage / redraw_eyes / iris_hue_lock (opt-in); lw_final_pass face_pass eye_redraw branch (same degraded modes);
+   config/final_pass.json eye_redraw false, eye_denoise 0.6 (file was clean in git status when edited). BUG FIX found
+   live: two LW ComfyUI servers both took next_free(); the second died on bind while its health poll was answered by
+   the FIRST - server() now probes and skips a port that already answers (explicit busy port -> ComfyError).
+   TDD: face_guard +10 RED (8 AttributeError first batch, then acutance/crop/orchestrator), comfy +4 RED, final_pass +3
+   RED, then green. The crop workflow replaced the Impact one after the bench; its tests were rewritten with it.
+   Mutants killed (restored byte-exact by sha): eye floor off, hue-lock rotation 0, union = all targets (survived the
+   first test set; new union test added, then killed), dilation 0, port probe off, eye denoise range check off.
+   LIVE production path (redraw_eyes + repair_eyes, forced flags, lock off): 4 accepted (224f, soraka, 221, queen),
+   5 reverted on iris hue, meramora skipped (small face); leak 0 and outside-region changes 0 on 10/10; reproduces
+   the bench arm (109 hue 63.2/81.3 vs 63.5/83.7). 221 and queen pass although the blind review called them worse:
+   operator confirmation (flag_slugs) stays mandatory; ADR-014 text says so.
+   SUITE (fleet_suite_gate, own owner id): 4801 passed 19 skipped, 1 failed = test_docs_root_layout (the new doc was
+   untracked; passes once staged) + serial 185 passed 1 skipped. After the lock-default change: face_guard + final_pass
+   + comfy + gpu_mutex_wiring + docs layout + path-hygiene tests 282 passed (module run). Ruff clean.
+   No pipeline image written, moved, approved or submitted; no image bytes or weights in the repo (synthetic fixtures).
+
 416. DONE **2026-12-07 (FP-PROVENANCE: lw_final_pass records the submit-time mask hash, guard zone and tool identity; LEDGER 414 field gap; commit in this entry's commit).**
    FIX tools/lw_final_pass.py save_working_params (TDD), keys appended at the END with defaults: deband.mask_sha256 =
    sha256(np.packbits(output-scale bool mask)) - the exact field name + contract lw_presort.pinned_reference_and_mask
