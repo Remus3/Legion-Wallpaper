@@ -356,8 +356,8 @@ _FR_SNIPPET = (
     "for j in json.load(open({jobs},encoding='utf-8')):\n"
     "    try:\n"
     "        r=fr_metrics(j['dist'],j['ref'],j['source'],names={names})\n"
-    "    except Exception as e:\n"
-    "        r={{'error':type(e).__name__+': '+str(e)[:200]}}\n"
+    "    except Exception as exc:\n"
+    "        r={{'error':type(exc).__name__+': '+str(exc)[:200]}}\n"
     "    print(json.dumps({{'id':j['id'],'fr':r}}),flush=True)\n")
 
 
