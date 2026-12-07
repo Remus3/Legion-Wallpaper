@@ -37,6 +37,7 @@ CI constraint: PIL + numpy + stdlib at import. pyiqa/torch run in
 from __future__ import annotations
 
 import argparse
+import base64
 import functools
 import hashlib
 import json
@@ -45,6 +46,7 @@ import struct
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -96,6 +98,10 @@ HIGHPASS_ITERS = 32      # see blue_noise_tile
 FINAL_LAP_FLOOR = 0.95   # see g1_verdict
 DITHER = "blue-noise-highpass-rank"
 GUARD_ZONE = 2           # px: reach of one pixel change on the band-edge map
+# chars of encoded face masks in save-working params (they travel on the
+# lw_pipeline command line, < 32767 chars on Windows); past it no bits are
+# recorded and lw_presort reads the slug needs-eye
+FACE_MASK_RECORD_MAX = 16000
 
 
 FACE_CONFIG = Path(ROOT) / "config" / "final_pass.json"
@@ -453,7 +459,7 @@ def verify_png(path, target=TARGET):
 # --------------------------------------------------------------------------
 # Params + gates
 # --------------------------------------------------------------------------
-def save_working_params(info, face=None):
+def save_working_params(info, face=None, face_masks=None):
     face_state = face["face_repair"] if face else "skipped"
     reason = face.get("reason") if face else "comfyui_absent"
     params = {
@@ -473,6 +479,7 @@ def save_working_params(info, face=None):
     if face:
         params["face"] = _face_public(face)
     params["tool_version"] = tool_version()
+    params["face_masks"] = face_masks  # appended at END (LEDGER 419)
     return params
 
 
@@ -481,6 +488,51 @@ def mask_sha256(mask):
     lw_presort checks (LEDGER 414 field gap)."""
     packed = np.packbits(np.asarray(mask, dtype=bool))
     return hashlib.sha256(packed.tobytes()).hexdigest()
+
+
+def pack_mask(mask):
+    """ASCII encoding of a bool mask: base64(zlib(np.packbits(mask)))."""
+    packed = np.packbits(np.asarray(mask, dtype=bool)).tobytes()
+    return base64.b64encode(zlib.compress(packed, 9)).decode("ascii")
+
+
+def unpack_mask(text, shape):
+    """Inverse of pack_mask for an [h, w] mask."""
+    h, w = (int(v) for v in shape)
+    bits = np.unpackbits(np.frombuffer(
+        zlib.decompress(base64.b64decode(text)), dtype=np.uint8))
+    if bits.size < h * w:
+        raise ValueError(f"packed mask holds {bits.size} bits, need {h * w}")
+    return bits[:h * w].reshape(h, w).astype(bool)
+
+
+def face_mask_record(src, union, mask, target=None):
+    """What lw_presort needs to grade a face-repaired submission (LEDGER 419).
+
+    With face repair applied the deband runs on the face-repaired frame, which
+    presort cannot rebuild from _finalinitial. Recorded: the accepted face
+    union (excluded from the outside-mask check, as process_slug's composite
+    check does) and the deband mask as an XOR against the mask process_array
+    derives from _finalinitial itself, so presort re-derives that basis and
+    restores the exact submitted mask (pinned by deband.mask_sha256). Both
+    are localised around the faces, so they pack small; past
+    FACE_MASK_RECORD_MAX chars no bits are recorded (error: too_large).
+    """
+    union = np.asarray(union, dtype=bool)
+    mask = np.asarray(mask, dtype=bool)
+    base = (process_array(src) if target is None
+            else process_array(src, target))[1]["mask"]
+    if base.shape != mask.shape or union.shape != mask.shape:
+        raise ValueError(f"mask shapes {union.shape} / {mask.shape} / {base.shape}")
+    xor = base ^ mask
+    rec = {"shape": [int(mask.shape[0]), int(mask.shape[1])],
+           "union_px": int(union.sum()), "union_sha256": mask_sha256(union),
+           "union_z": pack_mask(union),
+           "deband_basis": "process_array(_finalinitial)",
+           "deband_xor_px": int(xor.sum()), "deband_xor_z": pack_mask(xor)}
+    if len(rec["union_z"]) + len(rec["deband_xor_z"]) > FACE_MASK_RECORD_MAX:
+        rec.update(union_z=None, deband_xor_z=None, error="too_large")
+    return rec
 
 
 @functools.lru_cache(maxsize=1)
@@ -507,14 +559,27 @@ def _face_public(face):
 # Face pass (FACE-GATING; ADR-014 Proposed)
 # --------------------------------------------------------------------------
 def load_face_config(path=None):
-    """FACE_DEFAULTS overlaid with config face_repair keys; absent -> OFF."""
+    """FACE_DEFAULTS overlaid with config face_repair keys; absent -> OFF.
+
+    A top level or face_repair section that is not a JSON object fails
+    closed: face repair OFF, cfg['config_error'] says why (also on stderr).
+    """
     cfg = dict(FACE_DEFAULTS)
     path = Path(path) if path is not None else FACE_CONFIG
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return cfg
-    cfg.update((data or {}).get("face_repair") or {})
+    section = data.get("face_repair") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or not isinstance(section, (dict, type(None))):
+        where = "top level" if not isinstance(data, dict) else "face_repair"
+        bad = type(data if where == "top level" else section).__name__
+        cfg["config_error"] = (f"{path.name}: {where} is {bad}, not a JSON object; "
+                               "face repair OFF")
+        print(f"face config: {cfg['config_error']}", file=sys.stderr)
+        cfg["enabled"] = False
+        return cfg
+    cfg.update(section or {})
     cfg["enabled"] = cfg.get("enabled") is True
     return cfg
 
@@ -555,7 +620,8 @@ def face_pass(slug, src, work_dir, cfg, detect=None, repair=None, ready=None,
     and info['error_log'], never into the reason).
     """
     if not cfg.get("enabled"):
-        return src, {"face_repair": "skipped", "reason": "disabled"}
+        return src, {"face_repair": "skipped", "reason": (
+            "config_error" if cfg.get("config_error") else "disabled")}
     if ready is None:
         if not lw_comfy.installed():
             return src, {"face_repair": "skipped", "reason": "comfyui_absent"}
@@ -625,7 +691,9 @@ def _eye_redraw_pass(src, det, work_dir, ckpt, cfg, base, extra, eye_repair):
         print(f"eye redraw failed: {exc}", file=sys.stderr)
         return src, {"face_repair": "skipped", "reason": "comfy_error",
                      "error_log": str(exc)[:300]}
-    return out, {"face_repair": "applied" if rep["accepted"] else "all_reverted",
+    state = ("none_flagged" if rep.get("eye_redraw") == "none_flagged"
+             else "applied" if rep["accepted"] else "all_reverted")
+    return out, {"face_repair": state,
                  **base, "accepted": rep["accepted"], "faces": rep["faces"],
                  "leak_px": rep["leak_px"], "union_px": rep["union_px"],
                  "union_mask": rep["union_mask"]}
@@ -779,7 +847,9 @@ def process_slug(slug, work_dir, fr_metrics=None, face_cfg=None):
     vr = verify_png(out_path)
     if not vr["ok"]:
         return {"slug": slug, "status": "error", "reason": f"verify {vr}"}
-    params = save_working_params(info, face)
+    face_masks = (face_mask_record(src, face["union_mask"], info["mask"])
+                  if faced else None)
+    params = save_working_params(info, face, face_masks)
     _pipe_ok("save-working", slug, "--from", str(out_path), "--tool",
              TOOL_NAME, "--params", json.dumps(params))
     g2 = g2_verdict(info["reference"], out8, info["mask"])

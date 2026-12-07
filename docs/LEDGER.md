@@ -31,6 +31,46 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+419. DONE **2026-12-07 (REVIEW-NITS: the 4 non-blocking findings of the 25cecca..HEAD adversarial review fixed root-cause-first, TDD; face repair stays default OFF; commit in this entry's commit).**
+   (1) FACE-APPLIED PRESORT (closes LEDGER 416 OPEN). Root cause: with face repair applied, process_slug debands
+   face_src, so presort's re-derive from _finalinitial missed mask_px and graded the face edit as an outside-mask
+   change (RED: "21420 px vs recorded 18580"; finding said "flagged"). FIX lw_final_pass.face_mask_record
+   (tools/lw_final_pass.py:509) records params.face_masks (key appended at END after tool_version, default None):
+   face union (base64 zlib packbits + union_sha256 + union_px) and the deband mask as an XOR against
+   process_array(_finalinitial)'s mask; both pack small (face-local); past FACE_MASK_RECORD_MAX 16000 chars (the
+   save-working --params command line) no bits, error too_large. lw_presort.pinned_face_reference
+   (tools/lw_presort.py:336) restores the exact mask (mask_px AND mask_sha256 required), checks union_sha256, and
+   grades G2 with the union excluded as process_slug's composite check does (lw_final_pass.py:856): g2_ref takes
+   the waiting pixels inside the union (lw_presort.py:374); G1 stays vs _finalinitial. Missing / too_large /
+   tampered record -> needs-eye.
+   (2) lw_face_guard.redraw_eyes none_flagged now returns eye_stage's full shape (union_mask zeros, union_px,
+   target_px, leak_px 0; lw_face_guard.py:688); _eye_redraw_pass maps it to face_repair none_flagged
+   (lw_final_pass.py:694). RED: KeyError 'leak_px' at lw_final_pass.py:630.
+   (3) BAND-GUARD REBUILD. Root cause: the waiting bytes cannot tell a reverted region from a kept region whose
+   dither moved no pixel (both equal the input); band_guard keeps the latter (zero delta is never bad,
+   lw_final_pass.py:389 zones, :402-403 bad = d_e*S_ref > E_ref*d_S). FIX lw_presort._guard_kept_mask
+   (lw_presort.py:300-334, keep rule :331) rebuilds the pre-guard output (deband16 + resize + quantize, as
+   process_array) and keeps a region when the waiting bytes changed in it OR the pre-guard output equals the input
+   there; recorded dither / noise_seed / highpass_iters must match. Stays independent of today's band_guard
+   (LEDGER 411 tests green). RED fixture: reverted noisy-flat patch + 4 px quiet kept region, "21438 vs 21456".
+   (4) load_face_config: a top level or face_repair section that is not a JSON object (list/str/int/null) fails
+   closed - enabled False, cfg.config_error + stderr line, face_pass reason config_error (lw_final_pass.py:561).
+   Sibling grep: same `(data or {}).get` shape in tools/lw_gen_weapon_assets.py:71 (not face config; untouched).
+   TESTS: presort +6, final_pass +7 (+6 parametrized), face_guard +1; 1 assertion moved (tool_version is now
+   second-to-last). RED first on all (fixture for (1) re-placed once so the XOR was non-empty). Module run 148
+   passed. Mutants killed and restored byte-exact by sha: union exclusion off, keep = changed only, XOR -> OR,
+   leak_px dropped, config guard off. ruff clean, py_compile ok, ASCII + LF.
+   SUITE via fleet_suite_gate: parallel pass (4841 collected) 4816 passed 17 skipped in-run; worker gw4 died
+   ("node down: Not properly terminated") inside tests/test_no_identity_enters_history.py::
+   test_no_blob_new_since_the_baseline_carries_a_pinned_identity (history-wide blob sweep, 54.85s alone, runs >2.5
+   min under -n 8 beside the first-pass GPU batch) and the xdist controller then deadlocked with all 8 workers idle
+   (py-spy: dsession.loop_once queue.get) - 3 runs, same shape, the LEDGER 411 flake. The 8 stranded tests of that
+   file re-run alone: 26 passed 1 skipped (whole file). Serial pass 185 passed 1 skipped, rc 0. Total 5009 passed 18
+   skipped, 0 failed. Untouched by this change (committed blobs only); filed as a follow-up: the sweep needs to move
+   to the serial set or get a per-worker memory/time bound.
+   No image written, moved, approved, rejected or submitted; PIPELINE_LOG.md untouched (first-pass batch running).
+   Reverse if: the mask_sha256 / face_masks contract changes - lw_final_pass and lw_presort move in one commit.
+
 418. DONE **2026-12-07 (ADV-REVIEW 25cecca..HEAD: lw_presort --work-dir rmtree BLOCKER fixed; commit in this entry's commit).**
    FINDING (skeptic-confirmed, rung 4): `lw_presort.main` ran `shutil.rmtree(work)` on the operator-typed
    `--work-dir` itself, so a pre-existing directory and every file in it were deleted outright (no Recycle

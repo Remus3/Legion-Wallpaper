@@ -578,3 +578,153 @@ def test_main_never_deletes_a_preexisting_work_dir_or_its_files(tmp_path):
                    fr_batch=_fake_fr) == 0
     assert keep.read_bytes() == b"irreplaceable"
     assert sorted(p.name for p in work.iterdir()) == ["operator_file.png"]
+
+
+# ---- adversarial review nits 2026-12-07 (LEDGER 419) ------------------------
+def _write_final(images, slug, src, out8, params, audit):
+    folder = images / "5.Final Scratch" / slug
+    folder.mkdir(parents=True)
+    Image.fromarray(src).save(folder / f"{slug}_finalinitial.png")
+    na = folder / f"{slug}_finalneedauth.png"
+    fp.write_png(na, out8)
+    _manifest(folder, [
+        {"op": "START_FINAL"},
+        {"op": "SAVE_WORKING", "tool": "lw_final_pass", "params": params,
+         "dst": f"5.Final Scratch/{slug}/{slug}_finalworking_01.png",
+         "sha256_out": _sha(na)},
+        {"op": "ANNOTATE", "audit": audit},
+        {"op": "SUBMIT", "dst": na.name, "sha256_in": _sha(na),
+         "sha256_out": _sha(na)}])
+    return folder
+
+
+def _audit(g1_ref, out8, g2):
+    metrics = fp.numpy_g1_metrics(g1_ref, out8)
+    metrics.update(FAKE_FR)
+    g1 = fp.g1_verdict(metrics)
+    worst = max((g1["verdict"], g2["verdict"]),
+                key={"PASS": 0, "FLAG": 1, "FAIL": 2}.get)
+    return {"gate": "G1+G2", "stage": "final", "verdict": worst,
+            "reasons": g1["reasons"] + g2["reasons"],
+            "g1": {"verdict": g1["verdict"], "metrics": metrics}, "g2": g2}
+
+
+def _faced_final_slug(images, slug="fz1", record=True, leak=False):
+    """A final slug submitted with face repair APPLIED, as process_slug does
+    it: deband runs on the face-repaired frame, G1 against _finalinitial, G2 =
+    deband-mask identity vs face_src + composite identity outside
+    (deband mask | face union) vs _finalinitial."""
+    src = _banded(*SIZE)
+    union = np.zeros(src.shape[:2], dtype=bool)
+    union[60:100, 40:80] = True  # inside the posterized ramp: the deband mask moves
+    face_src = src.copy()
+    face_src[union] = 30
+    out8, info = fp.process_array(face_src, SIZE)
+    if leak:
+        out8 = out8.copy()
+        y, x = np.argwhere(~(info["mask"] | union))[-1]  # outside both masks
+        out8[y, x] ^= 1
+    face = {"face_repair": "applied", "accepted": 1, "checkpoint": "ck",
+            "union_mask": union, "union_px": int(union.sum()), "leak_px": 0}
+    fm = fp.face_mask_record(src, union, info["mask"], SIZE) if record else None
+    params = fp.save_working_params(info, face, fm)
+    g2 = fp.g2_verdict(info["reference"], out8, info["mask"])
+    g2["composite_outside_px"] = int(np.any(
+        (src != out8) & ~(info["mask"] | union)[..., None], axis=2).sum())
+    if g2["composite_outside_px"]:
+        g2["verdict"] = "FAIL"
+    folder = _write_final(images, slug, src, out8, params, _audit(src, out8, g2))
+    return folder, info, fm
+
+
+def test_final_face_applied_slug_is_graded_with_the_face_union_excluded(tmp_path):
+    """Finding 1: with face repair applied the deband ran on face_src, so a
+    re-derive from _finalinitial missed the mask and the face edit read as an
+    outside-mask change. Presort reads the recorded face masks instead."""
+    images = tmp_path / "images"
+    _folder, info, fm = _faced_final_slug(images)
+    assert fm["deband_xor_px"] > 0  # the fixture really moves the deband mask
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert "error" not in row["rerun"], row["rerun"]
+    assert row["rerun"]["g2"] == "PASS"
+    assert row["rerun"]["mask_px"] == info["mask_px"]
+    assert row["rerun"]["face_union_px"] == fm["union_px"]
+    assert row["rerun"]["verdict"] == row["recorded_verdict"]
+
+
+def test_final_face_applied_edit_outside_both_masks_fails_g2(tmp_path):
+    images = tmp_path / "images"
+    _faced_final_slug(images, leak=True)
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert "error" not in row["rerun"], row["rerun"]
+    assert row["rerun"]["g2"] == "FAIL"
+
+
+def test_final_face_applied_without_a_face_mask_record_needs_eye(tmp_path):
+    images = tmp_path / "images"
+    _faced_final_slug(images, record=False)
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert row["bucket"] == "needs-eye"
+    assert "face mask record" in row["rerun"]["error"]
+
+
+def test_final_face_union_tampered_needs_eye(tmp_path):
+    images = tmp_path / "images"
+    folder, _info, fm = _faced_final_slug(images)
+    man = json.loads((folder / "manifest.json").read_text(encoding="ascii"))
+    sw = next(t for t in man["transitions"] if t["op"] == "SAVE_WORKING")
+    sw["params"]["face_masks"]["union_sha256"] = "0" * 64
+    (folder / "manifest.json").write_text(json.dumps(man), encoding="ascii")
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert row["bucket"] == "needs-eye"
+    assert "union" in row["rerun"]["error"]
+
+
+def _guarded_with_quiet_kept_region():
+    """Finding 3: a reverted noisy-flat patch (reverted_px > 0) plus a 4 px
+    deband region in a flat 18x18 patch whose deband moves no pixel (the
+    feather weight is tiny), so band_guard KEEPS it (zero delta is never bad)
+    while the waiting bytes equal the input there."""
+    w, h = SIZE  # test_lw_final_pass._banded: texture left, 1-level ramp right
+    rng = np.random.default_rng(0)
+    a = np.zeros((h, w, 3), dtype=np.uint8)
+    a[:, :w // 2] = rng.integers(0, 256, size=(h, w // 2, 3), dtype=np.uint8)
+    a[:, w // 2:] = (100 + np.arange(w - w // 2) // 20).astype(np.uint8)[None, :, None]
+    a[:90, :160] = np.repeat(_noisy_flat6()[..., None], 3, axis=2)
+    a[120:138, 60:78] = 120
+    a[120:138, 69:78] = 121
+    return a
+
+
+def _noisy_flat6(w=160, h=90, seed=6):
+    rng = np.random.default_rng(seed)
+    img = rng.integers(16, 20, size=(h, w)).astype(np.float64)
+    img[rng.random((h, w)) < 0.02] = 22
+    img[38:50, 55:85] = rng.integers(17, 19, size=(12, 30))
+    img[43:45, 60:80] = 18
+    return img.astype(np.uint8)
+
+
+def test_band_guard_rebuild_keeps_a_kept_region_where_no_pixel_changed():
+    a = _guarded_with_quiet_kept_region()
+    out8, info = fp.process_array(a, SIZE)
+    g = info["band_guard"]
+    assert g["reverted_px"] > 0 and not g["global_fallback"]
+    quiet = info["mask"][100:160, 40:100]
+    assert quiet.any()  # the kept region is in the recorded mask ...
+    assert not (out8 != info["reference"]).any(axis=2)[100:160, 40:100].any()  # ... unchanged
+    ref8, mask = ps.pinned_reference_and_mask(a, out8, fp.save_working_params(info), SIZE)
+    assert int(mask.sum()) == info["mask_px"]
+    assert np.array_equal(mask, info["mask"])
+
+
+def test_final_guarded_record_with_quiet_kept_region_is_recommended(tmp_path):
+    images = tmp_path / "images"
+    a = _guarded_with_quiet_kept_region()
+    out8, info = fp.process_array(a, SIZE)
+    g2 = fp.g2_verdict(info["reference"], out8, info["mask"])
+    _write_final(images, "q1", a, out8, fp.save_working_params(info),
+                 _audit(info["reference"], out8, g2))
+    row = ps.presort(images, tmp_path / "work", fr_batch=_fake_fr)["rows"][0]
+    assert "error" not in row["rerun"], row["rerun"]
+    assert row["rerun"]["verdict"] == row["recorded_verdict"]

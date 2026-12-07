@@ -583,3 +583,16 @@ def test_redraw_eyes_crops_each_target_face_and_composes_through_the_guard(tmp_p
                                 seed=3, denoise=0.6, repair=repair)
     assert rep2["eye_redraw"] == "none_flagged" and np.array_equal(out2, ref)
     assert len(calls) == 1
+
+
+def test_redraw_eyes_none_flagged_has_the_applied_report_shape(tmp_path):
+    """Adversarial review 2026-12-07 finding 2: the none_flagged report must
+    carry every key callers read off an applied one (lw_final_pass
+    _eye_redraw_pass reads leak_px / union_px / union_mask)."""
+    ref = _face_img()
+    out, rep = fg.redraw_eyes(ref, {"faces": [], "eyes": []}, tmp_path, "ck",
+                              seed=3, denoise=0.6, repair=lambda *a, **k: 1 / 0)
+    assert rep["eye_redraw"] == "none_flagged" and np.array_equal(out, ref)
+    assert rep["accepted"] == 0 and rep["leak_px"] == 0
+    assert rep["union_px"] == 0 and rep["target_px"] == 0
+    assert rep["union_mask"].shape == ref.shape[:2] and not rep["union_mask"].any()

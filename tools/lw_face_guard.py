@@ -685,9 +685,12 @@ def redraw_eyes(ref8, det, work_dir, ckpt, *, seed, denoise, extra_flags=(),
     ref8 = np.asarray(ref8)
     faces, targets = eye_targets(ref8, det, flagged_only, extra_flags)
     if not targets.any():
+        # same keys as eye_stage's report: callers read them unconditionally
         return ref8, {"eye_redraw": "none_flagged", "faces": [
             {k: v for k, v in f.items() if k not in ("region", "eyes")}
-            for f in faces], "accepted": 0}
+            for f in faces], "accepted": 0,
+            "union_mask": np.zeros(ref8.shape[:2], dtype=bool), "union_px": 0,
+            "target_px": 0, "leak_px": 0}
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
     edited = ref8.copy()

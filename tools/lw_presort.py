@@ -297,6 +297,84 @@ def mask_sha256(mask):
     return hashlib.sha256(np.packbits(np.asarray(mask, dtype=bool)).tobytes()).hexdigest()
 
 
+def _guard_kept_mask(a, raw, sub, ref8, mask, deb, plan, target):
+    """The deband mask after a recorded band_guard revert, by lw_final_pass's
+    own region rule (band_guard: zones = mask dilated by guard_zone, labelled
+    8-connected; a region is reverted only when bad = d_e * S_ref > E_ref *
+    d_S, so a region whose deband changed no pixel - d_e = d_S = 0 - is never
+    bad and stays in the mask).
+
+    The waiting bytes alone cannot tell a reverted region from a kept region
+    whose dither moved nothing (both equal the input), so the pre-guard
+    output is rebuilt (deband16 + resize + quantize, as process_array does):
+    a region is kept when the waiting bytes changed inside it, or when the
+    pre-guard output equals the input there (nothing a guard could revert).
+    Any other region was reverted - the waiting bytes equal the input there.
+    """
+    for key, want in (("dither", finalp.DITHER), ("noise_seed", finalp.NOISE_SEED),
+                      ("highpass_iters", finalp.HIGHPASS_ITERS)):
+        if deb.get(key, want) != want:
+            raise ValueError(f"recorded {key} {deb[key]} is not this tool's {want}")
+    zone = int(deb.get("guard_zone", GUARD_ZONE_DEFAULT))
+    zones = finalp._sep_reduce(mask.astype(np.float64), zone, "max") > 0.5
+    labels, n = finalp.label_regions(zones)
+    deb16 = finalp.deband16(a, raw, radius=int(deb.get("radius", finalp.DEBAND_RADIUS)))
+    if plan["op"] == "lanczos-down":
+        deb16 = finalp.lanczos16(deb16, tuple(target))
+    pre8 = finalp.quantize(deb16, mask)
+
+    def regions_with(px):
+        return np.bincount(labels[px & mask], minlength=n + 1) > 0
+
+    changed = regions_with((np.asarray(sub) != ref8).any(axis=2))
+    moved = regions_with((pre8 != ref8).any(axis=2))
+    keep = changed | ~moved
+    keep[0] = False
+    return mask & keep[labels]
+
+
+def pinned_face_reference(src, sub, params, target):
+    """(ref8, mask, g2_ref, union) for a submission whose face repair was
+    APPLIED (LEDGER 419): the deband ran on the face-repaired frame, so the
+    mask cannot be re-derived from _finalinitial. lw_final_pass records the
+    face union and the deband mask as an XOR against process_array's mask of
+    _finalinitial (face_masks); the restored mask is pinned to mask_px AND
+    mask_sha256. G2 then excludes the union exactly as process_slug's
+    composite check does: outside (deband mask | union) the waiting bytes
+    must equal _finalinitial (g2_ref takes the waiting pixels inside the
+    union). G1 stays against _finalinitial (ref8), as process_slug grades it.
+    """
+    a = np.asarray(src)
+    h, w = a.shape[:2]
+    if finalp.conform_plan(w, h, target)["op"] != "none":
+        raise ValueError("face repair recorded on a resampled frame")
+    fm = params.get("face_masks")
+    if (not isinstance(fm, dict) or fm.get("error") or not fm.get("union_z")
+            or not fm.get("deband_xor_z")):
+        why = (fm or {}).get("error") if isinstance(fm, dict) else None
+        raise ValueError("face repair applied but no face mask record (union + "
+                         "deband xor)" + (f": {why}" if why else ""))
+    shape = fm.get("shape")
+    if list(shape or []) != [h, w]:
+        raise ValueError(f"face mask record shape {shape} vs frame {[h, w]}")
+    union = finalp.unpack_mask(fm["union_z"], shape)
+    if mask_sha256(union) != fm.get("union_sha256"):
+        raise ValueError("recorded face union not reproducible: union_sha256 differs")
+    base = finalp.process_array(a, target)[1]["mask"]
+    mask = base ^ finalp.unpack_mask(fm["deband_xor_z"], shape)
+    deb = params["deband"]
+    if not _num(deb.get("mask_px")) or int(mask.sum()) != int(deb["mask_px"]):
+        raise ValueError(f"recorded deband mask not reproducible: {int(mask.sum())} px "
+                         f"vs recorded {deb.get('mask_px')}")
+    if mask_sha256(mask) != deb.get("mask_sha256"):
+        raise ValueError("recorded deband mask not reproducible: mask_sha256 differs")
+    ref8 = finalp.quantize(a.astype(np.float64) * 257.0, None)
+    if sub.shape != ref8.shape:
+        raise ValueError(f"needauth {sub.shape} vs reference {ref8.shape}")
+    g2_ref = np.where(union[..., None], sub, ref8)
+    return ref8, mask, g2_ref, union
+
+
 def pinned_reference_and_mask(src, sub, params, target):
     """The G2 baseline and the deband mask AS RECORDED at submit time.
 
@@ -319,8 +397,9 @@ def pinned_reference_and_mask(src, sub, params, target):
     rec_op = (params.get("resize") or {}).get("op")
     if plan["op"] not in ("none", "lanczos-down") or (rec_op and rec_op != plan["op"]):
         raise ValueError(f"resize plan {plan['op']} vs recorded {rec_op}")
-    mask = finalp.deband_mask(a, radius=int(deb.get("radius", finalp.DEBAND_RADIUS)),
-                              range_max=deb.get("range_max", finalp.RANGE_MAX))
+    mask = raw = finalp.deband_mask(
+        a, radius=int(deb.get("radius", finalp.DEBAND_RADIUS)),
+        range_max=deb.get("range_max", finalp.RANGE_MAX))
     if plan["op"] == "lanczos-down":
         size = tuple(target)
         ref8 = finalp.quantize(finalp.lanczos16(a.astype(np.float64) * 257.0, size), None)
@@ -334,13 +413,7 @@ def pinned_reference_and_mask(src, sub, params, target):
     if guard.get("global_fallback"):
         mask = np.zeros_like(mask)
     elif guard.get("reverted_px") and mask.any():
-        zone = int(deb.get("guard_zone", GUARD_ZONE_DEFAULT))
-        zones = finalp._sep_reduce(mask.astype(np.float64), zone, "max") > 0.5
-        labels, n = finalp.label_regions(zones)
-        changed = (np.asarray(sub) != ref8).any(axis=2) & mask
-        keep = np.bincount(labels[changed], minlength=n + 1) > 0
-        keep[0] = False
-        mask = mask & keep[labels]
+        mask = _guard_kept_mask(a, raw, sub, ref8, mask, deb, plan, target)
     px = int(mask.sum())
     rec_px = deb.get("mask_px")
     if not _num(rec_px):
@@ -368,14 +441,22 @@ def _prep_final(item, audit, work):
         sub = np.asarray(im.convert("RGB"))
     # G2 is graded against the mask RECORDED at submit time, never one
     # re-derived by today's lw_final_pass (see pinned_reference_and_mask).
-    ref8, mask = pinned_reference_and_mask(src, sub, params, TARGET)
+    union = None
+    if params.get("face_repair") == "applied":
+        ref8, mask, g2_ref, union = pinned_face_reference(src, sub, params, TARGET)
+    else:
+        ref8, mask = pinned_reference_and_mask(src, sub, params, TARGET)
+        g2_ref = ref8
     ref_path = Path(work) / f"final_{slug}_ref.png"
     finalp.write_png(ref_path, ref8)
-    g2 = finalp.g2_verdict(ref8, sub, mask)
+    g2 = finalp.g2_verdict(g2_ref, sub, mask)
     local = finalp.numpy_g1_metrics(ref8, sub)
-    return {"local": local, "g2": g2, "mask_px": int(mask.sum()),
+    prep = {"local": local, "g2": g2, "mask_px": int(mask.sum()),
             "job": {"dist": str(item["needauth"]), "ref": str(ref_path),
                     "source": str(ref_path)}}
+    if union is not None:
+        prep["face_union_px"] = int(union.sum())
+    return prep
 
 
 def _finish_final(prep, fr, audit):
@@ -391,10 +472,13 @@ def _finish_final(prep, fr, audit):
     rec_g2 = (audit.get("g2") or {}).get("verdict")
     if rec_g2 and rec_g2 != g2["verdict"]:
         drift["g2"] = {"recorded": rec_g2, "rerun": g2["verdict"]}
-    return {"gate": "G1+G2", "verdict": worst, "reasons": g1["reasons"] + g2["reasons"],
-            "g1": g1["verdict"], "g2": g2["verdict"],
-            "metrics": {k: round(float(x), 6) for k, x in metrics.items() if _num(x)},
-            "mask_source": "recorded", "mask_px": prep["mask_px"], "drift": drift}
+    out = {"gate": "G1+G2", "verdict": worst, "reasons": g1["reasons"] + g2["reasons"],
+           "g1": g1["verdict"], "g2": g2["verdict"],
+           "metrics": {k: round(float(x), 6) for k, x in metrics.items() if _num(x)},
+           "mask_source": "recorded", "mask_px": prep["mask_px"], "drift": drift}
+    if "face_union_px" in prep:
+        out["face_union_px"] = prep["face_union_px"]
+    return out
 
 
 def _rerun_clean(item, man):

@@ -610,7 +610,7 @@ def test_save_working_params_record_tool_version():
     fp.tool_version.cache_clear()
     _, info = fp.process_array(_banded(), target=SMALL)
     p = fp.save_working_params(info)
-    assert list(p)[-1] == "tool_version"  # appended at END
+    assert list(p)[-2:] == ["tool_version", "face_masks"]  # appended at END
     tv = p["tool_version"]
     src = Path(fp.__file__).read_bytes()
     assert tv["file_sha256"] == hashlib.sha256(src).hexdigest()
@@ -700,3 +700,106 @@ def test_face_pass_eye_redraw_comfy_error_degrades(tmp_path):
                              _cfg(eye_redraw=True), detect=lambda p: _face_det(),
                              ready=lambda cfg: "ck.safetensors", eye_repair=boom)
     assert info["face_repair"] == "skipped" and info["reason"] == "comfy_error"
+
+
+# ------------------------------------- adversarial review nits 2026-12-07 (LEDGER 419)
+def test_save_working_params_face_masks_appended_at_end_default_none():
+    _, info = fp.process_array(_banded(), target=SMALL)
+    p = fp.save_working_params(info)
+    assert list(p)[-2:] == ["tool_version", "face_masks"]
+    assert p["face_masks"] is None
+
+
+def test_face_mask_record_round_trips_union_and_deband_xor():
+    src = _banded()
+    union = np.zeros(src.shape[:2], dtype=bool)
+    union[60:100, 200:240] = True
+    face_src = src.copy()
+    face_src[union] = 30
+    _, info = fp.process_array(face_src, target=SMALL)
+    fm = fp.face_mask_record(src, union, info["mask"], SMALL)
+    json.dumps(fm)
+    assert fm["union_px"] == int(union.sum())
+    got = fp.unpack_mask(fm["union_z"], fm["shape"])
+    assert np.array_equal(got, union)
+    assert fm["union_sha256"] == fp.mask_sha256(union)
+    base = fp.process_array(src, target=SMALL)[1]["mask"]
+    xor = fp.unpack_mask(fm["deband_xor_z"], fm["shape"])
+    assert np.array_equal(base ^ xor, info["mask"])
+    assert fm["deband_xor_px"] == int(xor.sum()) > 0
+
+
+def test_face_mask_record_too_large_records_no_bits(monkeypatch):
+    src = _banded()
+    union = np.zeros(src.shape[:2], dtype=bool)
+    union[::2, ::3] = True
+    monkeypatch.setattr(fp, "FACE_MASK_RECORD_MAX", 64)
+    fm = fp.face_mask_record(src, union, np.zeros_like(union), SMALL)
+    assert fm["error"] == "too_large"
+    assert fm["union_z"] is None and fm["deband_xor_z"] is None
+    assert fm["union_sha256"] == fp.mask_sha256(union)
+
+
+def test_process_slug_face_applied_records_face_masks(tmp_path, monkeypatch):
+    """Finding 1: presort can only grade a face-repaired slug if the submit
+    records the face union and how the deband mask differs from _finalinitial's."""
+    src = _banded()
+    out = src.copy()
+    union = np.zeros(src.shape[:2], dtype=bool)
+    union[60:100, 200:240] = True
+    out[union] = 30
+    face = {"face_repair": "applied", "accepted": 1, "union_mask": union}
+    res, calls = _slug_env(tmp_path, monkeypatch, src, (out, face))
+    sw = next(c for c in calls if c[0] == "save-working")
+    params = json.loads(sw[sw.index("--params") + 1])
+    fm = params["face_masks"]
+    assert fm["union_sha256"] == fp.mask_sha256(union)
+    assert np.array_equal(fp.unpack_mask(fm["union_z"], fm["shape"]), union)
+    assert params["face"]["accepted"] == 1
+
+
+def test_process_slug_face_not_applied_records_no_face_masks(tmp_path, monkeypatch):
+    src = _banded()
+    _res, calls = _slug_env(tmp_path, monkeypatch, src,
+                            (src, {"face_repair": "skipped", "reason": "disabled"}))
+    sw = next(c for c in calls if c[0] == "save-working")
+    assert json.loads(sw[sw.index("--params") + 1])["face_masks"] is None
+
+
+def test_face_pass_eye_redraw_with_no_target_returns_a_consistent_shape(tmp_path, monkeypatch):
+    """Finding 2: a flagged face whose eye targets come back empty made
+    redraw_eyes return 'none_flagged' without leak_px / union_mask, and
+    _eye_redraw_pass raised KeyError."""
+    src = _face_frame(highlights=5)
+    monkeypatch.setattr(fg, "eye_targets", lambda ref8, det, *a, **k: (
+        [], np.zeros(np.asarray(ref8).shape[:2], dtype=bool)))
+    out, info = fp.face_pass("s", src, tmp_path, _cfg(eye_redraw=True),
+                             detect=lambda p: _face_det(),
+                             ready=lambda cfg: "ck.safetensors",
+                             eye_repair=lambda *a, **k: 1 / 0)
+    assert np.array_equal(out, src)
+    assert info["face_repair"] == "none_flagged"
+    assert info["leak_px"] == 0 and info["union_px"] == 0
+    assert not info["union_mask"].any()
+
+
+@pytest.mark.parametrize("body", ["[1, 2]", "\"on\"", "3", "null",
+                                  "{\"face_repair\": [true]}",
+                                  "{\"face_repair\": \"yes\"}"])
+def test_face_config_non_object_fails_closed(tmp_path, body, capsys):
+    """Finding 4: a top level (or face_repair section) that is not a JSON
+    object raised AttributeError; it must fail closed: OFF + a clear error."""
+    p = tmp_path / "final_pass.json"
+    p.write_text(body, encoding="ascii")
+    c = fp.load_face_config(p)
+    assert c["enabled"] is False
+    assert "JSON object" in c["config_error"]
+    assert "JSON object" in capsys.readouterr().err
+    out, info = fp.face_pass("s", _face_frame(), tmp_path, c)
+    assert info == {"face_repair": "skipped", "reason": "config_error"}
+
+
+def test_face_config_valid_object_has_no_config_error(tmp_path):
+    p = tmp_path / "final_pass.json"
+    p.write_text("{\"face_repair\": {\"enabled\": false}}", encoding="ascii")
+    assert "config_error" not in fp.load_face_config(p)
