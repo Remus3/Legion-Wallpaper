@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "note": "Stage-3 final pass. face_repair is ADR-014 (Proposed - pending operator ratification): it stays disabled until the operator ratifies; flipping enabled is the ratification act. Gating, guards and thresholds: tools/lw_face_guard.py; bench: docs/research/2026-12-07-face-bringup-bench.md.",
+  "face_repair": {
+    "enabled": false,
+    "checkpoint": "Illustrious-XL-v2.0.safetensors",
+    "fallback": "animagine-xl-4.0-opt.safetensors",
+    "denoise": 0.30,
+    "seed": 20261207,
+    "flag_slugs": {}
+  }
+}

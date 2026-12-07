@@ -733,6 +733,13 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
      guide 1024 / max 2048 / denoise 0.30; helper tools/lw_comfy.py (not yet wired into the pass).
   3. The operator picks the checkpoint from the benchmark frames (likeness, eyes,
      register; ADR-011 precedent) and the pick goes in an ADR.
+  STEP 3 PROPOSED + GATING BUILT 2026-12-07 (LEDGER 412): ADR-014 (Proposed - pending operator
+     ratification) = Illustrious-XL v2.0 at set B, Animagine fallback. tools/lw_face_guard.py
+     (eye-check gate + iris-hue / skin-tone / face-lap guards, revert per face) wired into
+     lw_final_pass behind config/final_pass.json face_repair.enabled = false; the operator
+     ratifies ADR-014 by flipping it. Live validation on the 5 bench copies: 0 frames flagged,
+     forced repairs all reverted on face_lap (bench doc, gating section). Before step 4: a list
+     of really eye-flagged slugs (flag_slugs or an eye_specular census) to calibrate the gate.
   4. Select the slugs whose eye checks flag them, `lw_pipeline.py reopen <slug> --to final
      --yes` (restarts from _finalinitial, never from _finaldone - no diffusion after the
      deband and the final resample), and run the full final pass.

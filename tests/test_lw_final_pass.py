@@ -363,3 +363,215 @@ def test_label_regions_is_8_connected():
     u = np.zeros((4, 5), dtype=bool)
     u[0:3, 0] = u[0:3, 4] = u[3, :] = True    # U shape merges late
     assert fp.label_regions(u)[1] == 1
+
+
+# ---------------------------------------------------------------- face pass
+# FACE-GATING 2026-12-07 (ADR-014 Proposed): face repair behind
+# config/final_pass.json face_repair.enabled, default OFF; runs only on
+# eye-flagged faces; every face edit guarded + reverted on failure. Written
+# test-first (RED: no load_face_config / face_pass).
+import lw_face_guard as fg  # noqa: E402
+
+FACE = [40.0, 30.0, 290.0, 170.0]  # 250 px face in the 320x180 frame
+EYE_L, EYE_R = [80.0, 70.0, 130.0, 95.0], [190.0, 70.0, 240.0, 95.0]
+
+
+def _face_frame(highlights=5):
+    img = _texture()
+    x0, y0, x1, y1 = (int(v) for v in FACE)
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    img[y0:y1, x0:x1] = (np.array([230, 195, 175])
+                         + (8 * np.sin(xx / 3.0))[..., None]).astype(np.uint8)
+    for box, n in ((EYE_L, highlights), (EYE_R, 1)):
+        bx0, by0, bx1, by1 = (int(v) for v in box)
+        img[by0:by1, bx0:bx1] = (40, 150, 60)
+        img[by0 + 9:by0 + 15, (bx0 + bx1) // 2 - 3:(bx0 + bx1) // 2 + 3] = 15
+        for k in range(n):
+            img[by0 + 2:by0 + 5, bx0 + 3 + 9 * k:bx0 + 6 + 9 * k] = 252
+    return img
+
+
+def _face_det():
+    return {"faces": [{"box": FACE, "conf": 0.9}],
+            "eyes": [{"box": EYE_L, "conf": 0.9, "poly": []},
+                     {"box": EYE_R, "conf": 0.9, "poly": []}]}
+
+
+def _repair_writer(tmp_path, transform):
+    """A fake ComfyUI repair: writes transform(src) + a face mask PNG."""
+    calls = []
+
+    def repair(src_path, work_dir, ckpt, seed, denoise):
+        calls.append({"ckpt": ckpt, "seed": seed, "denoise": denoise})
+        src = np.asarray(Image.open(src_path).convert("RGB"))
+        mask = np.zeros(src.shape[:2], dtype=np.uint8)
+        x0, y0, x1, y1 = (int(v) for v in FACE)
+        mask[y0 + 5:y1 - 5, x0 + 5:x1 - 5] = 255
+        out = src.copy()
+        out[mask > 0] = transform(src[mask > 0])
+        ip, mp = tmp_path / "fd.png", tmp_path / "fd_mask.png"
+        Image.fromarray(out).save(ip)
+        Image.fromarray(mask).save(mp)
+        return ip, mp
+    return repair, calls
+
+
+def _cfg(**kw):
+    c = fp.load_face_config(Path("does-not-exist.json"))
+    c.update(enabled=True, **kw)
+    return c
+
+
+def test_face_config_defaults_off_and_names_adr014(tmp_path):
+    c = fp.load_face_config(tmp_path / "absent.json")
+    assert c["enabled"] is False
+    assert c["checkpoint"] == "Illustrious-XL-v2.0.safetensors"
+    assert c["fallback"] == "animagine-xl-4.0-opt.safetensors"
+    assert c["denoise"] == 0.30
+
+
+def test_tracked_face_config_ships_disabled():
+    c = fp.load_face_config(fp.FACE_CONFIG)
+    assert fp.FACE_CONFIG.is_file()
+    assert c["enabled"] is False  # flips only on ADR-014 ratification
+
+
+def test_face_pass_disabled_is_identity(tmp_path):
+    src = _face_frame()
+    out, info = fp.face_pass("s", src, tmp_path, fp.load_face_config(tmp_path / "x"))
+    assert out is src
+    assert info["face_repair"] == "skipped" and info["reason"] == "disabled"
+
+
+def test_face_pass_comfy_absent_degrades(tmp_path, monkeypatch):
+    monkeypatch.setattr(fp.lw_comfy, "installed", lambda root=None: False)
+    out, info = fp.face_pass("s", _face_frame(), tmp_path, _cfg())
+    assert info == {"face_repair": "skipped", "reason": "comfyui_absent"}
+
+
+def test_face_pass_runs_no_repair_when_no_face_flagged(tmp_path):
+    repair, calls = _repair_writer(tmp_path, lambda px: px)
+    src = _face_frame(highlights=1)  # clean eyes
+    out, info = fp.face_pass("s", src, tmp_path, _cfg(), detect=lambda p: _face_det(),
+                             repair=repair, ready=lambda cfg: "ck.safetensors")
+    assert calls == []  # GPU never touched for an unflagged slug
+    assert info["face_repair"] == "none_flagged"
+    assert np.array_equal(out, src)
+
+
+def test_face_pass_applies_a_guarded_edit_on_flagged_face(tmp_path):
+    repair, calls = _repair_writer(
+        tmp_path, lambda px: np.clip(px.astype(int) + 1, 0, 255).astype(np.uint8))
+    src = _face_frame(highlights=5)
+    out, info = fp.face_pass("s", src, tmp_path, _cfg(), detect=lambda p: _face_det(),
+                             repair=repair, ready=lambda cfg: "ck.safetensors")
+    assert calls == [{"ckpt": "ck.safetensors", "seed": fp.FACE_SEED,
+                      "denoise": 0.30}]
+    assert info["face_repair"] == "applied" and info["accepted"] == 1
+    union = info["union_mask"]
+    assert fg.outside_identity_px(src, out, union) == 0
+    assert not np.array_equal(out, src)
+
+
+def test_face_pass_reverts_a_darkening_edit(tmp_path):
+    repair, _ = _repair_writer(tmp_path, lambda px: (px * 0.7).astype(np.uint8))
+    src = _face_frame(highlights=5)
+    out, info = fp.face_pass("s", src, tmp_path, _cfg(), detect=lambda p: _face_det(),
+                             repair=repair, ready=lambda cfg: "ck.safetensors")
+    assert info["face_repair"] == "all_reverted"
+    assert np.array_equal(out, src)
+
+
+def test_face_pass_comfy_error_degrades(tmp_path):
+    def boom(*a, **k):
+        raise fp.lw_comfy.ComfyError("status 'error'")
+    out, info = fp.face_pass("s", _face_frame(), tmp_path, _cfg(),
+                             detect=lambda p: _face_det(), repair=boom,
+                             ready=lambda cfg: "ck.safetensors")
+    assert info["face_repair"] == "skipped" and info["reason"] == "comfy_error"
+    assert "status" not in json.dumps({k: v for k, v in info.items()
+                                       if k != "error_log"})
+
+
+def test_face_pass_external_slug_flag_from_config(tmp_path):
+    repair, calls = _repair_writer(tmp_path, lambda px: px)
+    out, info = fp.face_pass(
+        "s", _face_frame(highlights=1), tmp_path,
+        _cfg(flag_slugs={"s": ["eyes_and_irises"]}),
+        detect=lambda p: _face_det(), repair=repair,
+        ready=lambda cfg: "ck.safetensors")
+    assert len(calls) == 1
+
+
+def test_save_working_params_records_face_info():
+    info = {"mask_px": 0, "mask_pct": 0.0, "band_guard": {},
+            "resize": {"op": "none", "src": [1, 1], "dst": [1, 1]}}
+    assert fp.save_working_params(info)["face_repair"] == "skipped"
+    p = fp.save_working_params(info, {"face_repair": "applied", "accepted": 1,
+                                      "checkpoint": "ck", "union_mask": np.ones(2)})
+    assert p["face_repair"] == "applied"
+    assert p["face"]["checkpoint"] == "ck"
+    assert "union_mask" not in p["face"]
+    json.dumps(p)
+
+
+def _slug_env(tmp_path, monkeypatch, src, face_ret):
+    slug = "s1"
+    d = tmp_path / slug
+    d.mkdir()
+    Image.fromarray(src).save(d / f"{slug}_finalinitial.png")
+    monkeypatch.setattr(fp, "FINAL_SCRATCH", str(tmp_path))
+    real_pa, real_cp = fp.process_array, fp.conform_plan
+    monkeypatch.setattr(fp, "process_array", lambda a: real_pa(a, target=SMALL))
+    monkeypatch.setattr(fp, "conform_plan", lambda w, h, target=SMALL: real_cp(w, h, SMALL))
+    monkeypatch.setattr(fp, "verify_png", lambda p: {"ok": True})
+    calls = []
+
+    def pipe_ok(*args):
+        calls.append(args)
+        return "ok"
+    monkeypatch.setattr(fp, "_pipe_ok", pipe_ok)
+    monkeypatch.setattr(fp, "face_pass", lambda *a, **k: face_ret)
+    res = fp.process_slug(slug, tmp_path / "work",
+                          fr_metrics=lambda o, r: {}, face_cfg=_cfg())
+    return res, calls
+
+
+def test_process_slug_face_applied_composite_identity_and_params(tmp_path, monkeypatch):
+    src = _texture()
+    out = src.copy()
+    union = np.zeros(src.shape[:2], dtype=bool)
+    union[40:60, 40:60] = True
+    out[union] = np.clip(out[union].astype(int) + 1, 0, 255).astype(np.uint8)
+    face = {"face_repair": "applied", "accepted": 1, "checkpoint": "ck",
+            "union_mask": union}
+    res, calls = _slug_env(tmp_path, monkeypatch, src, (out, face))
+    assert res["faces_repaired"] == 1
+    assert res["g2"]["composite_outside_px"] == 0
+    sw = next(c for c in calls if c[0] == "save-working")
+    params = json.loads(sw[sw.index("--params") + 1])
+    assert params["face_repair"] == "applied" and params["face"]["checkpoint"] == "ck"
+    assert any(c[0] == "submit" for c in calls) == (res["status"] == "submitted")
+
+
+def test_process_slug_composite_leak_fails_and_never_submits(tmp_path, monkeypatch):
+    """An edit outside the reported face masks breaks outside-mask identity."""
+    src = _texture()
+    out = src.copy()
+    out[100:110, 200:210] = 0  # changed, but NOT in the union
+    union = np.zeros(src.shape[:2], dtype=bool)
+    union[40:60, 40:60] = True
+    face = {"face_repair": "applied", "accepted": 1, "union_mask": union}
+    res, calls = _slug_env(tmp_path, monkeypatch, src, (out, face))
+    assert res["g2"]["composite_outside_px"] > 0
+    assert res["status"] == "gate-fail"
+    assert not any(c[0] == "submit" for c in calls)
+
+
+def test_face_pass_gpu_busy_degrades(tmp_path):
+    def busy(*a, **k):
+        raise fp.GpuBusy("GPU busy elsewhere")
+    out, info = fp.face_pass("s", _face_frame(), tmp_path, _cfg(),
+                             detect=lambda p: _face_det(), repair=busy,
+                             ready=lambda cfg: "ck.safetensors")
+    assert info["reason"] == "gpu_busy"

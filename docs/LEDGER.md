@@ -31,6 +31,40 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+412. DONE **2026-12-07 (FACE-BRINGUP step 3 proposed + eye-check gating and per-face guards; ADR-014 Proposed; commit in this entry's commit).**
+   ADR: docs/adr/ADR-014 (Proposed - pending operator ratification): face-repair checkpoint Illustrious-XL v2.0 at
+   guide 1024 / max 2048 / denoise 0.30, Animagine XL 4.0 fallback; alternatives WAI / NoobAI / photo restorers (never);
+   reverse if the operator picks another or a re-bench on eye-flagged faces ranks one higher. Does not touch ADR-011.
+   EYE-CHECK SOURCE (premise CORRECTED): no eye check existed in code. Spec only: docs/research/AUDIT_GATES.md:331-336
+   (log-only, unvalidated) + final-pass skill step 1.1; vision gates tools/lw_pipeline.py:1745-1746 hold only
+   vision-anat / anat_. Implemented from the spec in tools/lw_face_guard.py, calibrated on the 4 bench faces judged
+   clean: the spec rules flagged 4/4 (0 highlights on dim irises, mirror r 0.08-0.27 on 3/4 views), so only > 4
+   highlights flags; 0 highlights + low mirror are logged. Slug-level operator / vision flags via config flag_slugs.
+   Small faces (< 200 px) and no-eye faces skipped.
+   GUARDS per face component (revert that face on fail): iris hue > 20 deg, skin dE76 > 2.0 on skin-like px, face-crop
+   laplacian ratio < 0.85. Output composed from input + accepted components; outside-mask identity asserted in
+   face_stage and re-checked in process_slug (composite_outside_px; a leak = G2 FAIL, no submit - tested).
+   WIRING: lw_final_pass.face_pass behind config/final_pass.json face_repair.enabled = false (ships OFF; flipping it is
+   the ratification act); degraded skips for disabled / comfyui_absent / checkpoint_absent / detect_failed /
+   comfy_error / gpu_busy / conform_resample; raw errors only in error_log + stderr. tools/lw_face_detect.py (ComfyUI
+   venv, CPU). lw_comfy.server() + repair_faces(): headless 127.0.0.1, CREATE_NO_WINDOW, taskkill /T on exit, GPU mutex
+   around the prompt only (server spawned before the hold; added to test_gpu_mutex_wiring ACQUIRE_SITES after the
+   census test caught the unwired cuda string - first suite run 1 failed, fixed). Never CodeFormer/GFPGAN.
+   TDD: test_lw_face_guard.py RED (collection error), 22 green; lw_comfy +7 RED (6 failed) then green (19);
+   lw_final_pass +13 RED (10 failed) then green (49). Mutants killed: compose-region, composite leak check, flag gate,
+   face_lap, iris, skin; all restored byte-exact.
+   VALIDATION (scratch copies of the 5 bench frames only; GPU mutex waited behind a live first-pass batch): gated run
+   5/5 none_flagged, ComfyUI never started, output == input; forced run (flag_slugs) Illustrious set B: 4/4 eye-bearing
+   faces all_reverted on face_lap only (0.716/0.765/0.716/0.679 = bench numbers), leak 0, changed px 0; guards replayed
+   on all 40 bench outputs revert 39/40 and catch every set-A iris drift and the ahri set-A skin darkening; Sona's
+   darkening (skin dE <= 1.41) NOT caught - open. Live re-check found a relative-work-dir bug (ComfyUI cwd = install,
+   LoadImage 400); dirs now resolved absolute, regression test, re-check passed. Recorded in the bench doc.
+   SUITE (fleet_suite_gate, this tree incl. another agent's uncommitted lw_presort edits): run 3 = 4762 passed 19 skipped
+   + serial 184 passed 1 skipped, rc 0. Run 2 had 8 teardown errors from an external write to
+   ops/loop/control/review_queue.md at 03:41 (concurrent presort/first-pass), not this change.
+   NEXT: a real eye-flagged slug list to calibrate the gate's recall and face_lap for broken faces; a local skin measure.
+   No pipeline image written, moved, approved or submitted; no weights or image bytes in the repo.
+
 411. DONE **2026-12-07 (Phase A shadow pre-sort of the approval queues + ADR-009 ladder-candidates page; session 104 rulings R3/R5/R1).**
    Built TDD: tools/lw_presort.py (ecfbc37, path-hygiene fix 4281dcd) + tests/test_lw_presort.py (21 tests) + section
    splicing in tools/lw_review_queue.py (marked sections survive a queue re-render). Reviewers per waiting slug:

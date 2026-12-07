@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import time
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 import lw_paths
@@ -129,3 +131,109 @@ def run_prompt(base, workflow, *, http_get=_http_get, http_post=_http_post,
              for i in o.get("images", [])]
     masks = [f for f in files if MASK_SUFFIX + "_" in f]
     return {"image": [f for f in files if f not in masks], "mask": masks}
+
+
+# --------------------------------------------------------------------------
+# Install probe, checkpoint resolution, headless server, one-call repair
+# (FACE-GATING 2026-12-07; wired into lw_final_pass behind a config flag)
+# --------------------------------------------------------------------------
+def installed(root=None):
+    """True when the ComfyUI tree has main.py and its venv interpreter."""
+    root = Path(root) if root is not None else comfy_dir()
+    return (root / "main.py").is_file() and (
+        root / "venv" / "Scripts" / "python.exe").is_file()
+
+
+def resolve_checkpoint(names, root=None, extra_dirs=()):
+    """First of `names` present in <root>/models/checkpoints or one level
+    under an extra dir (extra_model_paths.yaml roots); None when absent."""
+    root = Path(root) if root is not None else comfy_dir()
+    dirs = [root / "models" / "checkpoints"]
+    for d in extra_dirs:
+        d = Path(d)
+        dirs.append(d)
+        if d.is_dir():
+            dirs.extend(sorted(c for c in d.iterdir() if c.is_dir()))
+    for name in names:
+        if any((d / name).is_file() for d in dirs):
+            return name
+    return None
+
+
+def kill_tree(pid):
+    """taskkill /F /T (never Stop-Process), no console window."""
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                   capture_output=True,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+@contextmanager
+def server(root, out_dir, in_dir, *, port=None, popen=subprocess.Popen,
+           http_get=_http_get, sleep=time.sleep, clock=time.monotonic,
+           kill=kill_tree, timeout_s=300, log_path=None):
+    """Start ComfyUI headless on 127.0.0.1, wait for /system_stats, yield the
+    base URL, always kill the process tree on exit."""
+    root = Path(root)
+    out_dir, in_dir = Path(out_dir).resolve(), Path(in_dir).resolve()
+    port = port if port is not None else lw_ports.next_free()
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
+    Path(in_dir).mkdir(parents=True, exist_ok=True)
+    log = open(log_path, "ab") if log_path else subprocess.DEVNULL  # noqa: SIM115
+    proc = popen(server_cmd(root, port, out_dir, in_dir), cwd=str(root),
+                 stdout=log, stderr=subprocess.STDOUT, **popen_kwargs())
+    base = f"http://127.0.0.1:{port}"
+    try:
+        t0 = clock()
+        while True:
+            if proc.poll() is not None:
+                raise ComfyError(f"comfy server exited rc={proc.poll()}")
+            try:
+                http_get(base + "/system_stats")
+                break
+            except OSError:
+                if clock() - t0 > timeout_s:
+                    raise ComfyError(f"comfy server not healthy in {timeout_s}s") from None
+                sleep(2)
+        yield base
+    finally:
+        kill(proc.pid)
+        if log_path:
+            log.close()
+
+
+def repair_faces(image_path, work_dir, ckpt, *, seed, denoise=DEFAULT_DENOISE,
+                 comfy_root=None, server_cm=None, run=run_prompt, lock=None,
+                 prefix="fd"):
+    """Copy one image into a scratch input dir, run the masked FaceDetailer
+    on a headless server, return (image, mask).
+
+    GPU mutex (tests/test_gpu_mutex_wiring.py ACQUIRE_SITES): the hold spans
+    only the prompt (model load + sampling happen on the first prompt). The
+    server is spawned OUTSIDE the hold - an idle ComfyUI holds no model - so
+    no python child is started while holding (no SPAWN_INSIDE_HOLD entry).
+    `lock` is a test seam; production takes lw_g1_gate.gpu_lock("cuda")."""
+    # absolute: the server runs with cwd=<ComfyUI>, so a relative input or
+    # output dir would resolve under the install (live re-check 2026-12-07:
+    # LoadImage 'Invalid image file' from a relative work_dir)
+    image_path, work_dir = Path(image_path).resolve(), Path(work_dir).resolve()
+    root = Path(comfy_root) if comfy_root is not None else comfy_dir()
+    in_dir, out_dir = work_dir / "comfy_in", work_dir / "comfy_out"
+    in_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(image_path, in_dir / image_path.name)
+    wf = facedetailer_workflow(ckpt, image_path.name, prefix, seed=seed,
+                               denoise=denoise)
+    if server_cm is None:
+        def server_cm(r, o, i):
+            return server(r, o, i, log_path=work_dir / "comfy_server.log")
+    with server_cm(root, out_dir, in_dir) as base:
+        if lock is not None:  # test seam
+            with lock():
+                files = run(base, wf)
+        else:
+            import lw_g1_gate
+            with lw_g1_gate.gpu_lock("cuda"):
+                files = run(base, wf)
+    if not files["image"] or not files["mask"]:
+        raise ComfyError(f"comfy returned no image/mask: {files}")
+    return out_dir / files["image"][-1], out_dir / files["mask"][-1]

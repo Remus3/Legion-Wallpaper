@@ -1,4 +1,4 @@
-"""Stage 3 final pass, DEGRADED mode: deband + exact 2560x1440 conform.
+"""Stage 3 final pass: optional gated face repair + deband + exact 2560x1440 conform.
 
 Ruling: adjudicate-finalpass 2026-11-29, decision B. ComfyUI and an
 illustration inpaint checkpoint are absent (no ADR names one), so the
@@ -6,6 +6,15 @@ face/eye repair step is SKIPPED and recorded as such per slug
 (`face_repair: "skipped"` in the save-working params). The face pass comes
 later as a re-run from _finalinitial (`lw_pipeline.py reopen <slug> --to
 final`), never from _finaldone - see the FACE-BRINGUP roadmap item.
+
+FACE-GATING 2026-12-07 (ADR-014, Proposed): step 0 below, masked face repair
+(ComfyUI FaceDetailer, lw_comfy) behind config/final_pass.json
+face_repair.enabled, which ships FALSE until the operator ratifies ADR-014.
+It runs only on faces the eye checks flag (lw_face_guard.eye_check), each
+face edit is guarded (iris hue / skin tone / face sharpness) and reverted on
+failure, and the result is the input outside the accepted face masks. Absent
+ComfyUI / checkpoint / any ComfyUI error -> face_repair=skipped (degraded),
+never a crash. Never CodeFormer/GFPGAN.
 
 Per image (RESTORATION_PLAN 2.3, final-pass.md 2-3):
   1. Deband in 16-bit math: masked smoothing of low-gradient regions only,
@@ -40,6 +49,8 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lw_comfy  # noqa: E402
+import lw_face_guard  # noqa: E402
 import lw_paths  # noqa: E402  (sibling tool, not a package)
 from lw_clean_pass import (  # noqa: E402
     MAD_MAX,
@@ -51,6 +62,7 @@ from lw_clean_pass import (  # noqa: E402
 from lw_first_pass import ASPECT_TOL, TARGET  # noqa: E402
 from lw_g1_gate import (  # noqa: E402
     DEFAULT_G1_THRESHOLDS,
+    GpuBusy,
     _local_variance,
     _to_gray,
     _window_reduce,
@@ -82,6 +94,18 @@ HIGHPASS_ITERS = 32      # see blue_noise_tile
 FINAL_LAP_FLOOR = 0.95   # see g1_verdict
 DITHER = "blue-noise-highpass-rank"
 GUARD_ZONE = 2           # px: reach of one pixel change on the band-edge map
+
+
+FACE_CONFIG = Path(ROOT) / "config" / "final_pass.json"
+FACE_SEED = 20261207     # bench seed; recorded in params per edit
+FACE_DEFAULTS = {
+    "enabled": False,    # ADR-014 Proposed: OFF until operator ratification
+    "checkpoint": "Illustrious-XL-v2.0.safetensors",
+    "fallback": "animagine-xl-4.0-opt.safetensors",
+    "denoise": lw_comfy.DEFAULT_DENOISE,
+    "seed": FACE_SEED,
+    "flag_slugs": {},    # slug -> [eye flag reasons] from operator / vision
+}
 
 
 class ConformReject(ValueError):
@@ -423,9 +447,11 @@ def verify_png(path, target=TARGET):
 # --------------------------------------------------------------------------
 # Params + gates
 # --------------------------------------------------------------------------
-def save_working_params(info):
-    return {
-        "face_repair": "skipped", "reason": "comfyui_absent", "ruling": RULING,
+def save_working_params(info, face=None):
+    face_state = face["face_repair"] if face else "skipped"
+    reason = face.get("reason") if face else "comfyui_absent"
+    params = {
+        "face_repair": face_state, "reason": reason, "ruling": RULING,
         "deband": {"radius": DEBAND_RADIUS, "range_max": RANGE_MAX,
                    "smooth_var_thresh": SMOOTH_VAR_THRESH, "math": "16-bit",
                    "dither": DITHER, "noise_seed": NOISE_SEED,
@@ -435,6 +461,116 @@ def save_working_params(info):
         "resize": {k: info["resize"][k] for k in ("op", "src", "dst")},
         "format": "png rgb 8-bit, no ancillary chunks",
     }
+    if face:
+        params["face"] = _face_public(face)
+    return params
+
+
+def _face_public(face):
+    """JSON-safe face info (drops the union mask array)."""
+    return {k: v for k, v in face.items() if k != "union_mask"}
+
+
+# --------------------------------------------------------------------------
+# Face pass (FACE-GATING; ADR-014 Proposed)
+# --------------------------------------------------------------------------
+def load_face_config(path=None):
+    """FACE_DEFAULTS overlaid with config face_repair keys; absent -> OFF."""
+    cfg = dict(FACE_DEFAULTS)
+    path = Path(path) if path is not None else FACE_CONFIG
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return cfg
+    cfg.update((data or {}).get("face_repair") or {})
+    cfg["enabled"] = cfg.get("enabled") is True
+    return cfg
+
+
+def _face_ready(cfg):
+    """Checkpoint name ComfyUI can load (primary, else fallback), or None."""
+    return lw_comfy.resolve_checkpoint(
+        [cfg["checkpoint"], cfg["fallback"]], lw_comfy.comfy_dir(),
+        [Path(ROOT) / "tools" / "models"])
+
+
+def _detect_faces(image_path):
+    """lw_face_detect.py under the ComfyUI venv (ultralytics), no window."""
+    root = lw_comfy.comfy_dir()
+    proc = subprocess.run(
+        [str(root / "venv" / "Scripts" / "python.exe"),
+         str(Path(TOOLS) / "lw_face_detect.py"), str(image_path),
+         str(root / "models" / "ultralytics")],
+        capture_output=True, text=True, creationflags=NO_WINDOW,
+        stdin=subprocess.DEVNULL, timeout=900)
+    if proc.returncode != 0:
+        raise RuntimeError(f"face detect rc={proc.returncode}: "
+                           f"{(proc.stderr or '')[-300:]}")
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def _repair(src_path, work_dir, ckpt, seed, denoise):
+    return lw_comfy.repair_faces(src_path, work_dir, ckpt, seed=seed,
+                                 denoise=denoise)
+
+
+def face_pass(slug, src, work_dir, cfg, detect=None, repair=None, ready=None):
+    """Gated, guarded face repair on one RGB uint8 frame -> (out8, info).
+
+    Never raises for a missing or failing ComfyUI: every such path returns
+    the input with face_repair=skipped and a reason (raw errors go to stderr
+    and info['error_log'], never into the reason).
+    """
+    if not cfg.get("enabled"):
+        return src, {"face_repair": "skipped", "reason": "disabled"}
+    if ready is None:
+        if not lw_comfy.installed():
+            return src, {"face_repair": "skipped", "reason": "comfyui_absent"}
+        ready = _face_ready
+    ckpt = ready(cfg)
+    if not ckpt:
+        return src, {"face_repair": "skipped", "reason": "checkpoint_absent"}
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    src_path = write_png(work_dir / f"{slug}_face_src.png", src)
+    try:
+        det = (detect or _detect_faces)(src_path)
+    except Exception as exc:  # noqa: BLE001 - degraded mode, logged
+        print(f"face detect failed: {exc}", file=sys.stderr)
+        return src, {"face_repair": "skipped", "reason": "detect_failed",
+                     "error_log": str(exc)[:300]}
+    extra = list((cfg.get("flag_slugs") or {}).get(slug) or [])
+    checks = [lw_face_guard.eye_check(src, f, det.get("eyes", []), extra)
+              for f in det.get("faces", [])]
+    base = {"checkpoint": ckpt, "seed": int(cfg["seed"]),
+            "denoise": float(cfg["denoise"]), "external_flags": extra}
+    if not any(c["flagged"] for c in checks):
+        return src, {"face_repair": "none_flagged", **base, "accepted": 0,
+                     "faces": checks}
+    try:
+        img_p, mask_p = (repair or _repair)(src_path, work_dir, ckpt,
+                                            seed=base["seed"],
+                                            denoise=base["denoise"])
+        with Image.open(img_p) as im:
+            edited = np.asarray(im.convert("RGB"))
+        with Image.open(mask_p) as im:
+            mask = np.asarray(im.convert("L"))
+    except GpuBusy as exc:
+        print(f"face repair: {exc}", file=sys.stderr)
+        return src, {"face_repair": "skipped", "reason": "gpu_busy",
+                     "error_log": str(exc)[:300]}
+    except (lw_comfy.ComfyError, TimeoutError, OSError, ValueError) as exc:
+        print(f"face repair failed: {exc}", file=sys.stderr)
+        return src, {"face_repair": "skipped", "reason": "comfy_error",
+                     "error_log": str(exc)[:300]}
+    if edited.shape != src.shape or mask.shape != src.shape[:2]:
+        return src, {"face_repair": "skipped", "reason": "comfy_shape"}
+    out, rep = lw_face_guard.face_stage(src, edited, mask, det,
+                                        extra_flags=extra)
+    return out, {"face_repair": "applied" if rep["accepted"] else "all_reverted",
+                 **base, "accepted": rep["accepted"], "faces": rep["faces"],
+                 "leak_px": rep["leak_px"], "union_px": rep["union_px"],
+                 "union_mask": rep["union_mask"]}
 
 
 def g1_verdict(metrics):
@@ -547,7 +683,7 @@ def slug_state(slug):
     return "absent"
 
 
-def process_slug(slug, work_dir, fr_metrics=None):
+def process_slug(slug, work_dir, fr_metrics=None, face_cfg=None):
     """Tool + save-working + G1/G2 + annotate + submit for one slug already in
     5.Final Scratch. Returns a result dict; never approves."""
     work_dir = Path(work_dir)
@@ -565,22 +701,38 @@ def process_slug(slug, work_dir, fr_metrics=None):
     if icc and b"sRGB" not in icc:
         return {"slug": slug, "status": "rejected",
                 "reason": "non-sRGB ICC profile on _finalinitial"}
+    face_cfg = face_cfg if face_cfg is not None else load_face_config()
+    plan = conform_plan(src.shape[1], src.shape[0])
+    if plan["op"] == "none":
+        face_src, face = face_pass(slug, src, work_dir, face_cfg)
+    else:  # face masks are drawn at input scale; no repair across a resample
+        face_src, face = src, {"face_repair": "skipped", "reason": (
+            "conform_resample" if face_cfg.get("enabled") else "disabled")}
     try:
-        out8, info = process_array(src)
+        out8, info = process_array(face_src)
     except ConformReject as exc:
         return {"slug": slug, "status": "rejected", "reason": str(exc)}
+    faced = face["face_repair"] == "applied"
+    g1_ref = src if faced else info["reference"]  # G1 vs _finalinitial
     out_path = work_dir / f"{slug}_final_degraded.png"
     ref_path = work_dir / f"{slug}_final_ref.png"
     write_png(out_path, out8)
-    write_png(ref_path, info["reference"])
+    write_png(ref_path, g1_ref)
     vr = verify_png(out_path)
     if not vr["ok"]:
         return {"slug": slug, "status": "error", "reason": f"verify {vr}"}
-    params = save_working_params(info)
+    params = save_working_params(info, face)
     _pipe_ok("save-working", slug, "--from", str(out_path), "--tool",
              TOOL_NAME, "--params", json.dumps(params))
     g2 = g2_verdict(info["reference"], out8, info["mask"])
-    metrics = numpy_g1_metrics(info["reference"], out8)
+    if faced:  # composite: outside (deband mask | accepted faces) == input
+        leak = lw_face_guard.outside_identity_px(
+            src, out8, info["mask"] | face["union_mask"])
+        g2["composite_outside_px"] = leak
+        if leak:
+            g2["verdict"] = "FAIL"
+            g2["reasons"] = g2["reasons"] + [f"composite_outside_px {leak} > 0"]
+    metrics = numpy_g1_metrics(g1_ref, out8)
     fr = (fr_metrics or _fr_metrics)(out_path, ref_path)
     for key in ("msssim", "lpips"):
         if isinstance(fr.get(key), (int, float)):
@@ -592,12 +744,14 @@ def process_slug(slug, work_dir, fr_metrics=None):
              "reasons": g1["reasons"] + g2["reasons"],
              "g1": {"verdict": g1["verdict"], "metrics": metrics,
                     "fr_all": fr, "lap_floor": FINAL_LAP_FLOOR},
-             "g2": g2, "face_repair": "skipped", "ruling": RULING,
+             "g2": g2, "face_repair": face["face_repair"],
+             "face": _face_public(face), "ruling": RULING,
              "resize": params["resize"], "deband_mask_pct": info["mask_pct"]}
     annotate(slug, audit, work_dir)
     res = {"slug": slug, "verdict": worst, "reasons": audit["reasons"],
            "mask_pct": info["mask_pct"], "resize": params["resize"]["op"],
-           "metrics": metrics, "g2": g2}
+           "metrics": metrics, "g2": g2,
+           "faces_repaired": int(face.get("accepted") or 0) if faced else 0}
     if worst in ("PASS", "FLAG"):
         _pipe_ok("submit", slug, "--actor", SUBMIT_ACTOR)
         res["status"] = "submitted"
@@ -671,7 +825,8 @@ def main(argv=None):
         return 0
     res = run_batch(slugs, args.work_dir, args.progress_task, args.results)
     bad = [r for r in res if r["status"] not in ("submitted", "skipped")]
-    print(f"LW FINAL PASS | processed={len(res)} faces-repaired=0 | "
+    faces = sum(int(r.get("faces_repaired") or 0) for r in res)
+    print(f"LW FINAL PASS | processed={len(res)} faces-repaired={faces} | "
           f"submitted={sum(r['status'] == 'submitted' for r in res)} "
           f"not-submitted={len(bad)}")
     return 0

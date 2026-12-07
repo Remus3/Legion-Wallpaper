@@ -126,6 +126,10 @@ ACQUIRE_SITES = [
     # Calibration probe for config/profiles (P2-7): one hold per tile size,
     # re-entrant with upscale_spandrel's own hold (same thread).
     ("lw_upscale.py", "measure_tile_peak"),
+    # ComfyUI FaceDetailer (FACE-GATING 2026-12-07): one hold around the
+    # prompt only; the server process is spawned before the hold (idle, no
+    # model), so no python child starts while holding.
+    ("lw_comfy.py", "repair_faces"),
 ]
 
 # (file, class, method) for acquisitions that live on a METHOD. _funcs() keys on

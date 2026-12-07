@@ -130,3 +130,157 @@ def test_comfy_dir_beside_scratch_root(tmp_path, monkeypatch):
     monkeypatch.delenv(lc.COMFY_ENV, raising=False)
     monkeypatch.setattr(lc.lw_paths, "scratch_root", lambda: tmp_path / "Scratch")
     assert lc.comfy_dir() == tmp_path / "ComfyUI"
+
+
+# ---------------------------------------------------------------- server + repair
+# FACE-GATING 2026-12-07: headless start/stop + one-call repair, written
+# test-first (RED: AttributeError, no server / repair_faces / installed).
+class _Proc:
+    def __init__(self, rc=None):
+        self.pid, self.rc = 4242, rc
+
+    def poll(self):
+        return self.rc
+
+
+def _fake_install(root):
+    (root / "venv" / "Scripts").mkdir(parents=True)
+    (root / "venv" / "Scripts" / "python.exe").write_bytes(b"")
+    (root / "main.py").write_text("", encoding="ascii")
+    (root / "models" / "checkpoints").mkdir(parents=True)
+    return root
+
+
+def test_installed_needs_main_and_venv(tmp_path):
+    assert lc.installed(tmp_path) is False
+    assert lc.installed(_fake_install(tmp_path / "c")) is True
+
+
+def test_resolve_checkpoint_prefers_first_present(tmp_path):
+    root = _fake_install(tmp_path / "c")
+    extra = tmp_path / "models" / "animagine-xl-4.0"
+    extra.mkdir(parents=True)
+    (extra / "fallback.safetensors").write_bytes(b"")
+    names = ["primary.safetensors", "fallback.safetensors"]
+    assert lc.resolve_checkpoint(names, root, [tmp_path / "models"]) == "fallback.safetensors"
+    (root / "models" / "checkpoints" / "primary.safetensors").write_bytes(b"")
+    assert lc.resolve_checkpoint(names, root, [tmp_path / "models"]) == "primary.safetensors"
+    assert lc.resolve_checkpoint(["nope.safetensors"], root, []) is None
+
+
+def test_server_starts_hidden_polls_health_and_kills(tmp_path):
+    seen, killed, polls = {}, [], {"n": 0}
+
+    def popen(argv, **kw):
+        seen["argv"], seen["kw"] = argv, kw
+        return _Proc()
+
+    def get(url):
+        polls["n"] += 1
+        if polls["n"] < 3:
+            raise OSError("not yet")
+        assert url.endswith("/system_stats")
+        return {}
+
+    port = lw_ports.LW_BLOCK[0] + 7
+    with lc.server(tmp_path, tmp_path / "o", tmp_path / "i", port=port,
+                   popen=popen, http_get=get, sleep=lambda s: None,
+                   kill=killed.append) as base:
+        assert base == f"http://127.0.0.1:{port}"
+        assert killed == []
+    assert killed == [4242]
+    assert seen["kw"]["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    assert seen["kw"]["stdin"] == subprocess.DEVNULL
+    assert seen["argv"][seen["argv"].index("--listen") + 1] == "127.0.0.1"
+
+
+def test_server_dead_process_raises_and_still_kills(tmp_path):
+    killed = []
+
+    def get(url):
+        raise OSError("down")
+
+    with pytest.raises(lc.ComfyError):
+        with lc.server(tmp_path, tmp_path, tmp_path, port=lw_ports.LW_BLOCK[0] + 7,
+                       popen=lambda a, **k: _Proc(rc=1), http_get=get,
+                       sleep=lambda s: None, kill=killed.append):
+            pass
+    assert killed == [4242]
+
+
+def test_kill_uses_taskkill_tree_no_window(monkeypatch):
+    seen = {}
+
+    def run(argv, **kw):
+        seen["argv"], seen["kw"] = argv, kw
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(lc.subprocess, "run", run)
+    lc.kill_tree(99)
+    assert seen["argv"][:4] == ["taskkill", "/F", "/T", "/PID"]
+    assert seen["kw"]["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def test_repair_faces_holds_lock_and_returns_paths(tmp_path):
+    src = tmp_path / "s_finalinitial.png"
+    src.write_bytes(b"png")
+    order = []
+
+    class Lock:
+        def __enter__(self):
+            order.append("lock")
+
+        def __exit__(self, *a):
+            order.append("unlock")
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def srv(cdir, out_dir, in_dir):
+        order.append("server")
+        assert (in_dir / src.name).read_bytes() == b"png"
+        (out_dir / "fd_00001_.png").write_bytes(b"i")
+        (out_dir / "fd_mask_00001_.png").write_bytes(b"m")
+        yield "http://h"
+        order.append("stop")
+
+    def run(base, wf):
+        order.append("run")
+        fd = next(n for n in wf.values() if n["class_type"] == "FaceDetailer")
+        assert fd["inputs"]["seed"] == 5 and fd["inputs"]["denoise"] == 0.3
+        return {"image": ["fd_00001_.png"], "mask": ["fd_mask_00001_.png"]}
+
+    img, mask = lc.repair_faces(src, tmp_path / "w", "ck.safetensors", seed=5,
+                                denoise=0.3, comfy_root=tmp_path, server_cm=srv,
+                                run=run, lock=Lock, prefix="fd")
+    assert order == ["server", "lock", "run", "unlock", "stop"]  # no spawn while held
+    assert img.name == "fd_00001_.png" and mask.name == "fd_mask_00001_.png"
+
+
+def test_repair_faces_hands_the_server_absolute_dirs(tmp_path, monkeypatch):
+    """Server cwd is the ComfyUI install: a relative dir would resolve there."""
+    from contextlib import contextmanager
+    monkeypatch.chdir(tmp_path)
+    Path("s.png").write_bytes(b"png")
+    seen = {}
+
+    @contextmanager
+    def srv(cdir, out_dir, in_dir):
+        seen["dirs"] = (out_dir, in_dir)
+        (out_dir / "fd_00001_.png").write_bytes(b"i")
+        (out_dir / "fd_mask_00001_.png").write_bytes(b"m")
+        yield "http://h"
+
+    lc.repair_faces("s.png", "rel/work", "ck", seed=1, comfy_root=tmp_path,
+                    server_cm=srv, lock=_NoLock,
+                    run=lambda b, w: {"image": ["fd_00001_.png"],
+                                      "mask": ["fd_mask_00001_.png"]})
+    assert all(d.is_absolute() for d in seen["dirs"])
+
+
+class _NoLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False

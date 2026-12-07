@@ -1,0 +1,293 @@
+"""Tests for tools/lw_face_guard.py - eye-check gating + per-face-edit guards.
+
+FACE-BRINGUP step 2b (bench doc "Next step (exact)" 2): iris-hue drift,
+skin-tone drift and face-sharpness loss are checked per face edit and a
+failing face is reverted to the input; repair runs only on faces the
+AUDIT_GATES 3.5 eye checks flag; small faces and occluded eyes are skipped;
+outside the accepted face masks the output is the input, bit for bit.
+
+CI-safe: PIL + numpy only, synthetic arrays, no detector, no ComfyUI.
+Written test-first per CLAUDE.md TDD - authored before the module existed.
+"""
+from __future__ import annotations
+
+import colorsys
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import lw_face_guard as fg  # noqa: E402
+
+H, W = 600, 800
+FACE = [200.0, 100.0, 520.0, 420.0]  # 320 px face
+EYE_L = [260.0, 220.0, 320.0, 250.0]
+EYE_R = [400.0, 220.0, 460.0, 250.0]
+
+
+def _hsv_rgb(h_deg, s, v):
+    r, g, b = colorsys.hsv_to_rgb((h_deg % 360) / 360.0, s, v)
+    return np.array([r, g, b]) * 255.0
+
+
+def _eye_patch(img, box, hue, highlights=1, seed=0):
+    """An iris: saturated hue disc-ish patch, dark pupil, N white highlights."""
+    x0, y0, x1, y1 = (int(v) for v in box)
+    rng = np.random.default_rng(seed)
+    base = _hsv_rgb(hue, 0.8, 0.6)
+    patch = base + rng.normal(0, 6, size=(y1 - y0, x1 - x0, 3))
+    img[y0:y1, x0:x1] = np.clip(patch, 0, 255)
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    img[cy - 4:cy + 4, cx - 4:cx + 4] = 20
+    for k in range(highlights):
+        hx = x0 + 6 + 12 * k
+        img[y0 + 4:y0 + 8, hx:hx + 4] = 252
+
+
+def _face_img(iris_hue=120.0, skin=(232, 196, 178), highlights=(1, 1), seed=3):
+    rng = np.random.default_rng(seed)
+    img = rng.integers(0, 256, size=(H, W, 3)).astype(np.float64)
+    x0, y0, x1, y1 = (int(v) for v in FACE)
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    tex = 10 * np.sin(xx / 3.0) * np.cos(yy / 4.0)  # detail for the laplacian
+    img[y0:y1, x0:x1] = np.array(skin, dtype=np.float64) + tex[..., None]
+    _eye_patch(img, EYE_L, iris_hue, highlights[0], seed=1)
+    _eye_patch(img, EYE_R, iris_hue, highlights[1], seed=2)
+    return np.clip(img, 0, 255).astype(np.uint8)
+
+
+def _det(eyes=True):
+    return {"faces": [{"box": FACE, "conf": 0.9}],
+            "eyes": ([{"box": EYE_L, "conf": 0.9, "poly": []},
+                      {"box": EYE_R, "conf": 0.9, "poly": []}] if eyes else [])}
+
+
+def _face_mask():
+    m = np.zeros((H, W), dtype=bool)
+    x0, y0, x1, y1 = (int(v) for v in FACE)
+    m[y0 + 10:y1 - 10, x0 + 10:x1 - 10] = True
+    return m
+
+
+# ---------------------------------------------------------------- measures
+def test_hue_delta_is_circular():
+    assert fg.hue_delta(350.0, 10.0) == pytest.approx(20.0)
+    assert fg.hue_delta(10.0, 350.0) == pytest.approx(20.0)
+    assert fg.hue_delta(90.0, 90.0) == 0.0
+
+
+def test_iris_hue_reads_the_saturated_iris():
+    img = _face_img(iris_hue=120.0)
+    m = fg.box_mask(img.shape[:2], EYE_L)
+    hue, n = fg.iris_hue(img, m)
+    assert n > 0
+    assert fg.hue_delta(hue, 120.0) < 5.0
+
+
+def test_poly_mask_rasterizes_inside_polygon():
+    m = fg.poly_mask((50, 50), [[10, 10], [40, 10], [40, 40], [10, 40]])
+    assert m[25, 25] and not m[2, 2]
+    assert 800 < m.sum() < 1000
+
+
+def test_skin_delta_e_zero_for_identity_and_large_for_darkening():
+    img = _face_img()
+    m = _face_mask()
+    assert fg.skin_delta_e(img, img, m) == pytest.approx(0.0, abs=1e-9)
+    dark = img.copy()
+    dark[m] = (dark[m] * 0.8).astype(np.uint8)
+    assert fg.skin_delta_e(img, dark, m) > fg.SKIN_DE_MAX
+
+
+def test_specular_count_counts_bright_blobs():
+    img = _face_img(highlights=(2, 0))
+    assert fg.specular_count(img, fg.box_mask(img.shape[:2], EYE_L)) == 2
+    assert fg.specular_count(img, fg.box_mask(img.shape[:2], EYE_R)) == 0
+
+
+# ---------------------------------------------------------------- eye checks
+def test_eye_check_clean_face_not_flagged():
+    img = _face_img()
+    rep = fg.eye_check(img, _det()["faces"][0], _det()["eyes"])
+    assert rep["skip"] is None
+    assert rep["flags"] == []
+    assert rep["flagged"] is False
+
+
+def test_eye_check_flags_excess_specular():
+    img = _face_img(highlights=(5, 1))
+    rep = fg.eye_check(img, _det()["faces"][0], _det()["eyes"])
+    assert rep["flagged"] is True
+    assert "eye_specular_5" in rep["flags"]
+
+
+def test_eye_check_zero_specular_is_logged_not_flagged():
+    """Bench calibration: dim stylised irises (caitlyn) have no highlight."""
+    img = _face_img(highlights=(1, 0))
+    rep = fg.eye_check(img, _det()["faces"][0], _det()["eyes"])
+    assert rep["flagged"] is False
+    assert "eye_specular_0" in rep["notes"]
+
+
+def test_eye_check_mirror_mismatch_is_logged_not_flagged():
+    img = _face_img()
+    clean = fg.eye_check(img, _det()["faces"][0], _det()["eyes"])["mirror"]
+    x0, y0, x1, y1 = (int(v) for v in EYE_R)
+    img[y0:y1, x0:x1] = _hsv_rgb(120.0, 0.8, 0.6)  # pupil moved to a corner
+    img[y0 + 2:y0 + 12, x0 + 2:x0 + 12] = 20
+    img[y1 - 8:y1 - 4, x1 - 8:x1 - 4] = 252
+    rep = fg.eye_check(img, _det()["faces"][0], _det()["eyes"])
+    assert rep["mirror"] < clean
+    assert "eye_mirror_low" in rep["notes"]
+    assert rep["flagged"] is False
+
+
+def test_eye_check_external_flag_flags_a_clean_face():
+    img = _face_img()
+    rep = fg.eye_check(img, _det()["faces"][0], _det()["eyes"],
+                       extra_flags=("eyes_and_irises",))
+    assert rep["flagged"] is True
+    assert rep["flags"] == ["external:eyes_and_irises"]
+
+
+def test_eye_check_external_flag_never_unskips_a_small_face():
+    img = _face_img()
+    small = {"box": [10.0, 10.0, 150.0, 150.0], "conf": 0.9}
+    rep = fg.eye_check(img, small, [], extra_flags=("x",))
+    assert rep["skip"] == "small_face" and rep["flagged"] is False
+
+
+def test_eye_check_skips_small_face():
+    img = _face_img()
+    small = {"box": [10.0, 10.0, 10.0 + fg.MIN_FACE_PX - 1, 150.0], "conf": 0.9}
+    rep = fg.eye_check(img, small, [])
+    assert rep["skip"] == "small_face" and rep["flagged"] is False
+
+
+def test_eye_check_skips_occluded_eyes():
+    img = _face_img()
+    rep = fg.eye_check(img, _det()["faces"][0], [])
+    assert rep["skip"] == "eyes_occluded" and rep["flagged"] is False
+
+
+# ---------------------------------------------------------------- per-edit guard
+def test_guard_passes_a_near_identity_edit():
+    ref = _face_img()
+    out = ref.copy()
+    m = _face_mask()
+    out[m] = np.clip(out[m].astype(int) + 1, 0, 255).astype(np.uint8)
+    g = fg.guard_face_edit(ref, out, m, [fg.box_mask(m.shape, EYE_L)], FACE)
+    assert g["verdict"] == "PASS", g
+
+
+def test_guard_fails_iris_hue_drift():
+    ref = _face_img(iris_hue=120.0)  # green
+    out = _face_img(iris_hue=275.0)  # violet (the bench caitlyn defect)
+    m = _face_mask()
+    g = fg.guard_face_edit(ref, out, m, [fg.box_mask(m.shape, EYE_L)], FACE)
+    assert g["verdict"] == "FAIL"
+    assert any(r.startswith("iris_hue") for r in g["reasons"])
+
+
+def test_guard_fails_skin_tone_drift():
+    ref = _face_img()
+    out = _face_img(skin=(190, 150, 135))  # the bench sona darkening
+    m = _face_mask()
+    g = fg.guard_face_edit(ref, out, m, [fg.box_mask(m.shape, EYE_L)], FACE)
+    assert any(r.startswith("skin_de") for r in g["reasons"])
+
+
+def test_guard_fails_face_softening():
+    ref = _face_img()
+    out = ref.copy()
+    x0, y0, x1, y1 = (int(v) for v in FACE)
+    crop = out[y0:y1, x0:x1].astype(np.float64)
+    for _ in range(3):  # box blur, keeps mean colour
+        crop = (crop + np.roll(crop, 1, 0) + np.roll(crop, -1, 0)
+                + np.roll(crop, 1, 1) + np.roll(crop, -1, 1)) / 5.0
+    out[y0:y1, x0:x1] = crop.astype(np.uint8)
+    m = np.zeros(ref.shape[:2], dtype=bool)
+    m[y0:y1, x0:x1] = True
+    g = fg.guard_face_edit(ref, out, m, [], FACE)
+    assert any(r.startswith("face_lap") for r in g["reasons"])
+
+
+# ---------------------------------------------------------------- face stage
+def _two_faces():
+    """Two faces, two disjoint FaceDetailer mask components."""
+    ref = _face_img(highlights=(5, 1))  # face A flagged (excess specular)
+    face_b = [560.0, 300.0, 790.0, 590.0]  # 230 px, clean eyes
+    eb_l, eb_r = [600.0, 400.0, 650.0, 425.0], [700.0, 400.0, 750.0, 425.0]
+    img = ref.astype(np.float64)
+    x0, y0, x1, y1 = (int(v) for v in face_b)
+    img[y0:y1, x0:x1] = (225, 190, 170)
+    _eye_patch(img, eb_l, 30.0, 1, seed=4)
+    _eye_patch(img, eb_r, 30.0, 1, seed=5)
+    ref = np.clip(img, 0, 255).astype(np.uint8)
+    det = {"faces": [{"box": FACE, "conf": 0.9}, {"box": face_b, "conf": 0.9}],
+           "eyes": [{"box": b, "conf": 0.9, "poly": []}
+                    for b in (EYE_L, EYE_R, eb_l, eb_r)]}
+    mask = np.zeros(ref.shape[:2], dtype=bool)
+    mask[110:410, 210:510] = True
+    mask[310:580, 570:780] = True
+    return ref, det, mask
+
+
+def test_face_stage_edits_only_flagged_faces_and_outside_is_identity():
+    ref, det, mask = _two_faces()
+    edited = ref.copy()
+    edited[mask] = np.clip(edited[mask].astype(int) + 1, 0, 255).astype(np.uint8)
+    edited[0:5, 0:5] = 0  # a leak outside every mask must never survive
+    out, rep = fg.face_stage(ref, edited, mask, det)
+    states = [f["state"] for f in rep["faces"]]
+    assert states == ["accepted", "not_flagged"]
+    assert rep["accepted"] == 1
+    union = rep["union_mask"]
+    assert fg.outside_identity_px(ref, out, union) == 0
+    assert np.array_equal(out[0:5, 0:5], ref[0:5, 0:5])
+    assert not np.array_equal(out[150:160, 250:260], ref[150:160, 250:260])
+    # the unflagged face B is the input, bit for bit
+    assert np.array_equal(out[310:580, 570:780], ref[310:580, 570:780])
+    assert rep["leak_px"] > 0
+
+
+def test_face_stage_reverts_a_failing_face():
+    ref, det, mask = _two_faces()
+    edited = ref.copy()
+    sub = mask.copy()
+    sub[:, 520:] = False  # face A component only
+    edited[sub] = (edited[sub] * 0.75).astype(np.uint8)  # skin darkening
+    out, rep = fg.face_stage(ref, edited, mask, det)
+    assert rep["faces"][0]["state"] == "reverted"
+    assert rep["accepted"] == 0
+    assert np.array_equal(out, ref)
+    assert not rep["union_mask"].any()
+
+
+def test_face_stage_force_all_bypasses_flag_gate_not_guards():
+    ref, det, mask = _two_faces()
+    edited = ref.copy()
+    edited[mask] = np.clip(edited[mask].astype(int) + 1, 0, 255).astype(np.uint8)
+    out, rep = fg.face_stage(ref, edited, mask, det, flagged_only=False)
+    assert [f["state"] for f in rep["faces"]] == ["accepted", "accepted"]
+
+
+def test_compose_asserts_outside_identity():
+    ref = np.zeros((10, 10, 3), dtype=np.uint8)
+    edited = ref + 5
+    m = np.zeros((10, 10), dtype=bool)
+    m[2:4, 2:4] = True
+    out = fg.compose(ref, edited, m)
+    assert fg.outside_identity_px(ref, out, m) == 0
+    assert out[3, 3, 0] == 5 and out[8, 8, 0] == 0
+
+
+def test_module_never_names_a_photo_face_restorer():
+    src = Path(fg.__file__).read_text(encoding="ascii").lower()
+    code = "\n".join(ln for ln in src.splitlines()
+                     if not ln.lstrip().startswith("#"))
+    for banned in ("import codeformer", "import gfpgan", "from gfpgan",
+                   "from codeformer"):
+        assert banned not in code
