@@ -31,6 +31,14 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+421. DONE **2026-12-08 (MAIN FIX 2026-12-07-2300 FLEET-KIT v37 cumulative adopted; nightly Maint-KitRollout run; responder-authored).**
+   Note sha256 2e976503c6d27c0be0b9f4355073b58271e1e92aa4ad2a222804b289aeff9824 (9838 bytes), verify_main MATCH
+   (re-hashed by the responder run). Vendoring commit 9f8986d; MANIFEST sha256 4aaaef00...cc152d2 equals section 1;
+   conformance() == []; KIT_VERSION pins 36 -> 37 in tests/test_fleet_kit_conformance.py:36,
+   tests/test_headless_env.py:84, tests/test_promise_probe_fleet_kit.py:40, tools/lw_promise_probes.py. Gated suite on
+   9f8986d: exit 0, 4799 passed 18 skipped (parallel) + 211 passed 2 skipped (serial). CI on 9f8986d: ci success.
+   ANSWER (HOP 2, terminal): moon_sync_outbox/2026-12-08-0420-from-LW-ANSWER-to-MAIN-kit-v37-adopted.md.
+
 420. DONE **2026-12-07 (SERIAL-IDENTITY: tests/test_no_identity_enters_history.py moves to the -n0 serial pass; commit in this entry's commit).**
    Root cause (LEDGER 411/419): the history-delta arm test_no_blob_new_since_the_baseline_carries_a_pinned_identity
    walks the object database (~55 s alone); beside the GPU first-pass batch under xdist it ran past 2.5 min, its
