@@ -1,8 +1,8 @@
 NEXT SESSION
 ------------
 SESSION: 105
+KIT: v37 (ops/fleet_kit/MANIFEST.json)
 ANSWERS OWED: 0
-KIT: v36 (ops/fleet_kit/MANIFEST.json)
 Task: CI-104 first - read CI for the session 104 /done push tip; then FIRST-PASS-710 when its progress file reads done; then every remaining item in order.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live
