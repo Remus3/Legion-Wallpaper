@@ -179,3 +179,122 @@ def test_the_dry_run_prints_rename_and_conflict_counts(tmp_path, capsys):
     assert sync.main(["--done", str(done), "--root", str(root), "--no-phash"]) == 0
     out = capsys.readouterr().out
     assert "copy 0, rename 1, recycle 0, conflict 0" in out
+
+
+# WALLPAPER-COVERAGE (operator report 2026-12-13): the wallpaper root held 597
+# of 1453 library slugs because the sync read only 4.Cleaning Done. The library
+# mode picks the best available version of EVERY slug (latest stage wins), one
+# file per slug, and never retires a root copy whose bytes the pipeline lacks.
+
+def _stage(images: Path, stage: str, slug: str, files: dict) -> Path:
+    d = images / stage / slug
+    d.mkdir(parents=True)
+    (d / "manifest.json").write_text("{}", encoding="ascii")
+    for suffix, data in files.items():
+        (d / f"{slug}_{suffix}").write_bytes(data)
+    return d
+
+
+def _lib(tmp_path):
+    images, root = tmp_path / "images", tmp_path / "pics"
+    images.mkdir()
+    root.mkdir()
+    return images, root
+
+
+def test_best_versions_latest_stage_and_artifact_win(tmp_path):
+    images, _ = _lib(tmp_path)
+    _stage(images, "1.First Pass Scratch", "f1",
+           {"firstinitial.jpg": b"r", "firstworking_01.png": b"w", "firstneedauth.png": b"n"})
+    _stage(images, "1.First Pass Scratch", "f2", {"firstinitial.jpg": b"r2"})
+    _stage(images, "1.First Pass Scratch", "f3",
+           {"firstinitial.webp": b"x", "firstneedauth.png": b"n3"})
+    _stage(images, "3.Cleaning Scratch", "c1",
+           {"firstinitial.jpg": b"r", "cleaninitial.png": b"ci", "cleanneedauth.png": b"cn"})
+    _stage(images, "4.Cleaning Done", "d1",
+           {"firstinitial.jpg": b"r", "cleaninitial.png": b"ci", "cleandone.png": b"cd"})
+    _stage(images, "5.Final Scratch", "s1",
+           {"cleaninitial.png": b"ci", "finalinitial.png": b"fi", "finalneedauth.png": b"fn"})
+    _stage(images, "6.Final Done", "g1", {"finalinitial.png": b"fi", "finaldone.png": b"fd"})
+    _stage(images, "9.Image Backup", "b1", {"cleaninitial.png": b"b"})
+    best = {k: v.name for k, v in sync.best_versions(images).items()}
+    assert best == {
+        "f1": "f1_firstneedauth.png", "f2": "f2_firstinitial.jpg",
+        "f3": "f3_firstneedauth.png", "c1": "c1_cleanneedauth.png",
+        "d1": "d1_cleandone.png", "s1": "s1_finalneedauth.png",
+        "g1": "g1_finaldone.png"}
+
+
+def test_library_mode_copies_slugs_outside_cleaning_done(tmp_path):
+    images, root = _lib(tmp_path)
+    _stage(images, "1.First Pass Scratch", "f1",
+           {"firstinitial.jpg": b"r", "firstneedauth.png": b"n"})
+    _stage(images, "4.Cleaning Done", "d1", {"cleandone.png": b"cd"})
+    (root / "d1_cleandone.png").write_bytes(b"cd")
+    plan = sync.plan_library(images, root)
+    assert [p.name for p in plan.copy] == ["f1_firstneedauth.png"]
+    assert plan.recycle == [] and plan.rename == []
+
+
+def test_library_mode_supersedes_without_duplicating_a_slug(tmp_path):
+    images, root = _lib(tmp_path)
+    _stage(images, "5.Final Scratch", "s1",
+           {"finalinitial.png": b"cd", "finalneedauth.png": b"fn"})
+    _stage(images, "3.Cleaning Scratch", "c1",
+           {"cleaninitial.png": b"ci", "cleanneedauth.png": b"cn"})
+    (root / "s1_cleandone.png").write_bytes(b"cd")
+    (root / "c1_cleaninitial.png").write_bytes(b"ci")
+    (root / "operator_own.PNG").write_bytes(b"mine")
+    plan = sync.plan_library(images, root)
+    assert sorted(p.name for p in plan.copy) == ["c1_cleanneedauth.png", "s1_finalneedauth.png"]
+    assert sorted(p.name for p in plan.recycle) == ["c1_cleaninitial.png", "s1_cleandone.png"]
+    res = sync.apply(plan, root, recycle=lambda p: None)
+    assert res["copied"] == 2 and res["recycled"] == 2 and res["failed"] == 0
+
+
+def test_library_mode_keeps_a_root_copy_whose_bytes_the_pipeline_lacks(tmp_path):
+    images, root = _lib(tmp_path)
+    _stage(images, "5.Final Scratch", "s1", {"finalneedauth.png": b"fn"})
+    (root / "s1_cleandone.png").write_bytes(b"only-copy-left")
+    plan = sync.plan_library(images, root)
+    assert [p.name for p in plan.copy] == ["s1_finalneedauth.png"]
+    assert plan.recycle == []
+    assert [p.name for p in plan.kept] == ["s1_cleandone.png"]
+
+
+def test_library_mode_backup_bytes_count_as_kept_elsewhere(tmp_path):
+    images, root = _lib(tmp_path)
+    _stage(images, "5.Final Scratch", "s1", {"finalneedauth.png": b"fn"})
+    _stage(images, "9.Image Backup", "s1", {"cleandone.png": b"old"})
+    (root / "s1_cleandone.png").write_bytes(b"old")
+    plan = sync.plan_library(images, root)
+    assert [p.name for p in plan.recycle] == ["s1_cleandone.png"]
+
+
+def test_library_mode_in_place_target_is_left_alone(tmp_path):
+    images, root = _lib(tmp_path)
+    _stage(images, "1.First Pass Scratch", "f1", {"firstneedauth.png": b"n"})
+    (root / "f1_firstneedauth.png").write_bytes(b"n")
+    plan = sync.plan_library(images, root)
+    assert plan.copy == [] and plan.recycle == [] and plan.kept == []
+
+
+def test_library_mode_copy_limit_defers_whole_slugs(tmp_path):
+    images, root = _lib(tmp_path)
+    for slug in ("a", "b", "c"):
+        _stage(images, "5.Final Scratch", slug, {"finalneedauth.png": slug.encode()})
+        _stage(images, "9.Image Backup", slug, {"cleandone.png": b"o" + slug.encode()})
+        (root / f"{slug}_cleandone.png").write_bytes(b"o" + slug.encode())
+    plan = sync.plan_library(images, root, limit=2)
+    assert [p.name for p in plan.copy] == ["a_finalneedauth.png", "b_finalneedauth.png"]
+    assert [p.name for p in plan.recycle] == ["a_cleandone.png", "b_cleandone.png"]
+    assert plan.deferred == 1
+
+
+def test_the_cli_defaults_to_library_mode(tmp_path, capsys):
+    images, root = _lib(tmp_path)
+    _stage(images, "1.First Pass Scratch", "f1", {"firstneedauth.png": b"n"})
+    assert sync.main(["--images", str(images), "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "library" in out and "dry run" in out and "copy 1" in out
+    assert not (root / "f1_firstneedauth.png").exists()

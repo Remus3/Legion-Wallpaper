@@ -644,3 +644,51 @@ def test_tick_logs_no_pick_line_on_dry_run_or_failed_apply(tmp_path, monkeypatch
     rot.tick(cfg, dry_run=True, rng=random.Random(7), set_wallpaper_fn=_Recorder())
     rot.tick(cfg, rng=random.Random(7), set_wallpaper_fn=_Recorder(ok=False))
     assert not [ln for ln in lines if ln.startswith("pick ")]
+
+
+# WALLPAPER-COVERAGE: the tick keeps the root in step with the whole library.
+
+def test_tick_runs_the_library_sync_before_scanning(tmp_path):
+    src = _corpus(tmp_path, names=["a.png"])
+    cfg = _cfg(tmp_path, src)
+    cfg["sync_library"] = True
+    calls = []
+
+    def fake_sync(root):
+        calls.append(Path(root))
+        (Path(root) / "new.png").write_bytes(b"x")
+
+    picks = []
+    for _ in range(2):
+        code, pick = rot.tick(cfg, rng=random.Random(1), set_wallpaper_fn=lambda p: True,
+                              sync_fn=fake_sync)
+        assert code == 0
+        picks.append(pick)
+    assert calls and calls[0] == src
+    assert sorted(picks) == ["a.png", "new.png"]
+
+
+def test_tick_survives_a_crashing_library_sync(tmp_path):
+    src = _corpus(tmp_path, names=["a.png"])
+    cfg = _cfg(tmp_path, src)
+    cfg["sync_library"] = True
+
+    def boom(root):
+        raise RuntimeError("disk gone")
+
+    code, pick = rot.tick(cfg, rng=random.Random(1), set_wallpaper_fn=lambda p: True,
+                          sync_fn=boom)
+    assert (code, pick) == (0, "a.png")
+
+
+def test_tick_skips_the_sync_when_disabled(tmp_path):
+    src = _corpus(tmp_path, names=["a.png"])
+    cfg = _cfg(tmp_path, src)
+    calls = []
+    rot.tick(cfg, rng=random.Random(1), set_wallpaper_fn=lambda p: True,
+             sync_fn=calls.append)
+    assert calls == []
+
+
+def test_shipped_config_enables_the_library_sync():
+    assert rot.load_config(rot.CONFIG_PATH)["sync_library"] is True

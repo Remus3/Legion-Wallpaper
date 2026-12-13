@@ -64,7 +64,12 @@ DEFAULT_CONFIG = {
     "interval_minutes": 3,
     "state_path": "ops/runtime/wallpaper_deck.json",
     "extensions": [".jpg", ".jpeg", ".png", ".bmp"],
+    # WALLPAPER-COVERAGE: copy the best version of every library slug into
+    # source_dir before each scan (lw_wallpaper_sync.plan_library).
+    "sync_library": False,
 }
+# Copies per tick, so a large backlog never runs into the task's 5 min limit.
+SYNC_COPY_LIMIT = 40
 
 
 def _log(msg: str) -> None:
@@ -319,7 +324,17 @@ def _source_dir(config) -> Path:
     return lw_paths.expand(config.get("source_dir") or DEFAULT_CONFIG["source_dir"])
 
 
-def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None):
+def library_sync(source_dir) -> None:
+    """Bring source_dir in step with the whole library (bounded per tick)."""
+    import lw_wallpaper_sync as wsync
+    plan = wsync.plan_library(wsync.IMAGES_DIR, Path(source_dir), limit=SYNC_COPY_LIMIT)
+    if plan.copy or plan.recycle:
+        res = wsync.apply(plan, Path(source_dir))
+        _log(f"library sync: copied {res['copied']} recycled {res['recycled']} "
+             f"failed {res['failed']} kept {len(plan.kept)} deferred {plan.deferred}")
+
+
+def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn=None):
     """Advance one image. Returns (exit_code, pick_or_None)."""
     source_dir = _source_dir(config)
     state_path = Path(str(config.get("state_path") or DEFAULT_CONFIG["state_path"]))
@@ -329,6 +344,12 @@ def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None):
         _log(f"source directory missing: {source_dir}")
         print(f"tick: source directory not found - {source_dir}", file=sys.stderr)
         return 2, None
+
+    if config.get("sync_library") and not dry_run:
+        try:
+            (sync_fn or library_sync)(source_dir)
+        except Exception as exc:  # noqa: BLE001 - a sync fault must never stop the rotation
+            _log(f"library sync failed: {type(exc).__name__}: {exc}")
 
     present = scan_source(source_dir, extensions)
     if not present:

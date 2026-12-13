@@ -1,5 +1,5 @@
-# arch: cleaning-done -> wallpaper root sync | section=tools | frozen=no
-"""lw_wallpaper_sync.py - copy newly cleaned images into the wallpaper root.
+# arch: library -> wallpaper root sync | section=tools | frozen=no
+"""lw_wallpaper_sync.py - keep the wallpaper root in step with the library.
 
 MAIN ORDER 2026-11-29-1415 item LW-3 (W48), first pipeline build slice; the
 hand-off's WALLPAPER-SYNC row. The LW-Wallpaper rotator reads only the root of
@@ -23,14 +23,29 @@ Retired files go to the Recycle Bin (CLAUDE.md DELETES), never an unlink.
 A root file whose sha256 equals ANY cleandone is never retired.
 DRY RUN BY DEFAULT; `--apply` acts.
 
+LIBRARY MODE (the default since WALLPAPER-COVERAGE, 2026-12-13): the cleandone-
+only pass above left 856 of 1453 library slugs out of the root (the 2026-12-07
+intake batch sits in 1.First Pass Scratch). `plan_library` takes the best
+available version of EVERY slug in stages 1-8 (latest stage, then the latest
+artifact in it: lastdone > finaldone > finalneedauth > finalinitial > cleandone
+> cleanneedauth > cleaninitial > firstneedauth > firstinitial; working files
+never), one root file per slug. A superseded root copy of that slug goes to the
+Recycle Bin only when its bytes also live in the slug's pipeline or
+9.Image Backup folder; otherwise it is KEPT and reported. Root files that name
+no library slug (the operator's own) are never touched. The LW-Wallpaper tick
+runs it (`sync_library` in tools/lw_wallpaper_config.json) with a per-tick copy
+limit, so new pipeline output reaches the rotation without a manual step.
+
 Usage:
-  python tools/lw_wallpaper_sync.py [--apply] [--done DIR] [--root DIR] [--no-phash]
+  python tools/lw_wallpaper_sync.py [--apply] [--images DIR] [--root DIR]
+  python tools/lw_wallpaper_sync.py --done DIR [--apply] [--root DIR] [--no-phash]
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -45,6 +60,21 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 PHASH_MAX = 4
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SUFFIX = "_cleandone"
+IMAGES_DIR = ROOT / "images"
+# Latest stage first; a slug lives in one of these at a time.
+LIBRARY_STAGES = ("8.End Review", "7.Last Scratch", "6.Final Done", "5.Final Scratch",
+                  "4.Cleaning Done", "3.Cleaning Scratch", "2.First Pass Done",
+                  "1.First Pass Scratch")
+BACKUP_STAGE = "9.Image Backup"
+# Best artifact first. Working files (_firstworking_NN etc.) are never shown.
+ARTIFACT_RANK = ("lastdone", "finaldone", "finalneedauth", "finalinitial", "cleandone",
+                 "cleanneedauth", "cleaninitial", "firstneedauth", "firstinitial")
+# What the LW-Wallpaper rotator can show (lw_wallpaper_config.json extensions).
+WALLPAPER_EXTS = {".png", ".jpg", ".jpeg", ".bmp"}
+_ROOT_NAME = re.compile(
+    r"^(?P<slug>.+)_(?:lastdone|finaldone|finalneedauth|finalinitial|finalworking_\d+"
+    r"|cleandone|cleanneedauth|cleaninitial|cleanworking_\d+|firstneedauth"
+    r"|firstworking_\d+|firstinitial)$", re.IGNORECASE)
 
 
 @dataclass
@@ -53,6 +83,9 @@ class Plan:
     recycle: list = field(default_factory=list)   # root paths to retire
     rename: list = field(default_factory=list)    # (root src, root dest) pairs
     conflicts: list = field(default_factory=list)  # (root src, dest) not renamed
+    kept: list = field(default_factory=list)      # superseded root copies whose
+    #                                               bytes the pipeline lacks
+    deferred: int = 0                             # slugs past the copy limit
 
 
 def _sha(path: Path) -> str:
@@ -136,6 +169,91 @@ def plan_sync(done_dir: Path, root: Path, phash=default_phash) -> Plan:
     return plan
 
 
+# ------------------------------------------------------------- library mode
+
+def best_versions(images_dir: Path, exts=WALLPAPER_EXTS) -> dict:
+    """slug -> path of its best available wallpaper file. Reads only."""
+    images_dir = Path(images_dir)
+    best = {}
+    for stage in LIBRARY_STAGES:
+        stage_dir = images_dir / stage
+        if not stage_dir.is_dir():
+            continue
+        for d in sorted(stage_dir.iterdir()):
+            if not d.is_dir() or d.name in best:
+                continue
+            files = {f.stem.lower(): f for f in d.iterdir()
+                     if f.is_file() and f.suffix.lower() in exts}
+            for art in ARTIFACT_RANK:
+                hit = files.get(f"{d.name}_{art}".lower())
+                if hit is not None:
+                    best[d.name] = hit
+                    break
+    return best
+
+
+def _root_slug(path: Path, ref_slugs: dict):
+    m = _ROOT_NAME.match(path.stem)
+    if m:
+        return m.group("slug")
+    return ref_slugs.get(path.stem.lower())
+
+
+def _bytes_elsewhere(path: Path, slug: str, images_dir: Path) -> bool:
+    """True when path's bytes also live in the slug's pipeline or backup dir."""
+    size = path.stat().st_size
+    digest = None
+    for stage in (*LIBRARY_STAGES, BACKUP_STAGE):
+        d = Path(images_dir) / stage / slug
+        if not d.is_dir():
+            continue
+        for f in d.iterdir():
+            if f.is_file() and f.stat().st_size == size:
+                digest = digest or _sha(path)
+                if _sha(f) == digest:
+                    return True
+    return False
+
+
+def plan_library(images_dir: Path, root: Path, limit=None) -> Plan:
+    """One root file per library slug, the best available version.
+
+    Copies a missing or out-of-date target; retires the slug's other root
+    copies only when their bytes live on in the pipeline; never touches a
+    root file that names no library slug. `limit` caps the copies; a slug
+    past it is deferred whole (nothing of it retired)."""
+    plan = Plan()
+    targets = best_versions(images_dir)
+    root = Path(root)
+    ref_slugs = {("ref_" + s.replace("-", "_")).lower(): s for s in targets}
+    by_slug = {}
+    root_by_name = {}
+    for p in _images(root):
+        root_by_name[p.name.lower()] = p
+        slug = _root_slug(p, ref_slugs)
+        if slug in targets:
+            by_slug.setdefault(slug, []).append(p)
+    for slug in sorted(targets):
+        src = targets[slug]
+        dest = root_by_name.get(src.name.lower())
+        stale = [p for p in by_slug.get(slug, []) if p is not dest]
+        in_place = dest is not None and dest.stat().st_size == src.stat().st_size
+        if not in_place:
+            if dest is not None and not _bytes_elsewhere(dest, slug, images_dir):
+                plan.kept.append(dest)
+                continue  # never overwrite the only copy of some bytes
+            if limit is not None and len(plan.copy) >= limit:
+                plan.deferred += 1
+                continue
+            plan.copy.append(src)
+        for p in stale:
+            if _bytes_elsewhere(p, slug, images_dir):
+                plan.recycle.append(p)
+            else:
+                plan.kept.append(p)
+    return plan
+
+
 def recycle_bin(path: Path) -> None:
     """Send one file to the Recycle Bin (VisualBasic FileSystem), no console."""
     p = str(Path(path)).replace("'", "''")
@@ -178,15 +296,25 @@ def apply(plan: Plan, root: Path, recycle=recycle_bin) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="copy cleaned images into the wallpaper root")
     ap.add_argument("--apply", action="store_true", help="act (default: dry run)")
-    ap.add_argument("--done", type=Path, default=DONE_DIR)
+    ap.add_argument("--done", type=Path, default=None,
+                    help="legacy cleandone-only pass over this folder")
+    ap.add_argument("--images", type=Path, default=IMAGES_DIR,
+                    help="library mode (default): the images/ stage root")
     ap.add_argument("--root", type=Path, default=None)
     ap.add_argument("--no-phash", action="store_true", help="skip the pHash dedupe")
     args = ap.parse_args(argv)
     root = args.root or Path(lw_paths.pictures_dir())
-    plan = plan_sync(args.done, root, phash=None if args.no_phash else default_phash)
     mode = "apply" if args.apply else "dry run"
-    print(f"wallpaper sync ({mode}): copy {len(plan.copy)}, rename {len(plan.rename)}, "
-          f"recycle {len(plan.recycle)}, conflict {len(plan.conflicts)}")
+    if args.done is None:
+        plan = plan_library(args.images, root)
+        print(f"wallpaper sync library ({mode}): copy {len(plan.copy)}, "
+              f"recycle {len(plan.recycle)}, kept {len(plan.kept)}")
+        for p in plan.kept:
+            print(f"kept: {p.name} (bytes not found in the pipeline)")
+    else:
+        plan = plan_sync(args.done, root, phash=None if args.no_phash else default_phash)
+        print(f"wallpaper sync ({mode}): copy {len(plan.copy)}, rename {len(plan.rename)}, "
+              f"recycle {len(plan.recycle)}, conflict {len(plan.conflicts)}")
     for src, dest in plan.conflicts:
         print(f"conflict: {src.name} holds cleaned bytes but {dest.name} differs; left as is")
     if not args.apply:
