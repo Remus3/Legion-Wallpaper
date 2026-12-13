@@ -253,6 +253,76 @@ def stamp_kit(text, version):
     return line + "\n" + body
 
 
+# MAIN ORDER 2026-12-13-1546 item W50-LW-1: a first-pass batch end writes its
+# PASS/FAIL/HELD/FLAG counts into the hand-off as a generated `LAST BATCH:` line
+# under SESSION. The counts also land in ops/runtime/last_batch.json so the
+# /done rewrite (--write) re-stamps the line instead of dropping it.
+BATCH_STATE = ROOT / "ops" / "runtime" / "last_batch.json"
+BATCH_LINE = re.compile(r"^LAST BATCH:[^\n]*\n?", re.M)
+
+
+def batch_line(doc):
+    """The one-line `LAST BATCH:` summary of a batch state document."""
+    c = doc.get("counts") or {}
+    n = {k: int(c.get(k) or 0) for k in ("pass", "fail", "held", "flag", "processed",
+                                         "skipped", "error")}
+    return (f"LAST BATCH: {doc.get('kind')} {doc.get('ts')} PASS {n['pass']} "
+            f"FAIL {n['fail']} HELD {n['held']} FLAG {n['flag']} (processed "
+            f"{n['processed']}, skipped {n['skipped']}, error {n['error']})"
+            ).encode("ascii", "replace").decode("ascii")
+
+
+def read_batch(path=None):
+    """The last batch state document, or None. Never raises."""
+    try:
+        import json
+        doc = json.loads(Path(path or BATCH_STATE).read_text(encoding="ascii"))
+        return doc if isinstance(doc, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def stamp_batch(text, doc):
+    """`text` with exactly one `LAST BATCH:` line under SESSION (unchanged
+    when there is no batch document)."""
+    if not doc:
+        return text
+    body = BATCH_LINE.sub("", text)
+    line = batch_line(doc)
+    m = SESSION_LINE.search(body)
+    if m:
+        end = m.end()
+        return body[:end] + "\n" + line + body[end:]
+    return line + "\n" + body
+
+
+def record_batch(kind, counts, *, root=None, state_path=None, intent_path=None):
+    """Batch end: save the counts and stamp the live hand-off. Returns the line,
+    or None when nothing could be written. Never raises: a hand-off problem
+    must not fail a batch that already did its work."""
+    import json
+    from datetime import datetime
+
+    doc = {"kind": kind, "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+           "counts": {k: v for k, v in dict(counts).items() if isinstance(v, int)}}
+    state = Path(state_path) if state_path else (
+        Path(root) / "ops" / "runtime" / "last_batch.json" if root else BATCH_STATE)
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        tmp = state.with_name(state.name + ".tmp")
+        tmp.write_text(json.dumps(doc), encoding="ascii")
+        tmp.replace(state)
+    except OSError:
+        return None
+    try:
+        target = resolve_target(root=root, intent_path=intent_path)
+        text = target.read_text(encoding="ascii")
+        write_handoff(stamp_batch(text, doc), root=root, intent_path=intent_path)
+    except (OSError, ValueError):
+        return None
+    return batch_line(doc)
+
+
 def compose_handoff(text, engine=None):
     """The hand-off with its "Operator asks" block rendered FROM the task engine.
 
@@ -291,7 +361,7 @@ def main(argv=None):
     except OSError:
         previous = ""
     owed = owed_count()
-    text = stamp_kit(stamp_session(text, previous), kit_version())
+    text = stamp_kit(stamp_batch(stamp_session(text, previous), read_batch()), kit_version())
     text = compose_handoff(stamp_answers_owed(text, owed))
     try:
         written = write_handoff(text)

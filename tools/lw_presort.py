@@ -29,6 +29,7 @@ tests/test_lw_presort.py). Heavy FR metrics run in .venv-metrics in chunked
 children with CREATE_NO_WINDOW; derived references go to the scratch root.
 
     python tools/lw_presort.py [--progress presort] [--note TEXT]
+    python tools/lw_presort.py agreement   # W50-LW-2: operator decision vs verdict
 """
 from __future__ import annotations
 
@@ -769,7 +770,96 @@ def _progress_writer(task, eta_s):
     return note
 
 
+# --------------------------------------------------------------------------
+# W50-LW-2 (MAIN ORDER 2026-12-13-1546): the operator's approve/reject logged
+# beside the shadow verdict, and the agreement count over the logged pairs.
+# A pair is an operator APPROVE_<stage> / REJECT of the stage's needauth at or
+# after the record's `generated` time. Agree = recommended->approve or
+# flagged->reject; needs-eye is a pair with no call (agree null). Read-only on
+# images/; the pairs log is rewritten whole each run (derived, idempotent).
+# --------------------------------------------------------------------------
+DECISIONS_LOG = OUT_DIR / "decisions.jsonl"
+
+
+def _ts(value):
+    try:
+        t = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.astimezone()
+
+
+def operator_decision(man, slug, stage, since):
+    """(decision, ts) of the operator's first approve/reject at or after
+    `since`, or None."""
+    approve = pl.APPROVE_OP.get(stage)
+    needauth = pl.milestone_name(slug, stage, "needauth")
+    for t in man.get("transitions") or []:
+        if (t.get("actor") or "operator") != "operator":
+            continue
+        when = _ts(t.get("ts"))
+        if when is None or since is None or when < since:
+            continue
+        if t.get("op") == approve:
+            return "approved", t.get("ts")
+        if t.get("op") == "REJECT" and str(t.get("src") or "").endswith(needauth):
+            return "rejected", t.get("ts")
+    return None
+
+
+def _manifests(images, slug):
+    images = Path(images)
+    if not images.is_dir():
+        return []
+    return [m for m in sorted(images.glob(f"*/{slug}/manifest.json")) if m.is_file()]
+
+
+def agreement_pairs(images=IMAGES, out_dir=OUT_DIR):
+    pairs = {}
+    for rec in sorted(Path(out_dir).glob("????-??-??.json")):
+        try:
+            doc = json.loads(rec.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        since = _ts(doc.get("generated"))
+        for row in doc.get("rows") or []:
+            slug, stage = row.get("slug"), row.get("stage")
+            for m in _manifests(images, slug):
+                man = pl.load_manifest(m.parent) or {}
+                hit = operator_decision(man, slug, stage, since)
+                if hit:
+                    b = row.get("bucket")
+                    agree = (None if b == "needs-eye" else
+                             (b == "recommended") == (hit[0] == "approved"))
+                    pairs[(stage, slug)] = {
+                        "slug": slug, "stage": stage, "verdict": b, "decision": hit[0],
+                        "decision_ts": hit[1], "agree": agree, "record": rec.name}
+                    break
+    return list(pairs.values())
+
+
+def agreement_main(argv=None):
+    ap = argparse.ArgumentParser(prog="lw_presort.py agreement")
+    ap.add_argument("--images", default=str(IMAGES))
+    ap.add_argument("--out-dir", default=str(OUT_DIR))
+    ap.add_argument("--log", default=None, help="pairs log (default <out-dir>/decisions.jsonl)")
+    args = ap.parse_args(argv)
+    rows = agreement_pairs(args.images, args.out_dir)
+    log = Path(args.log) if args.log else Path(args.out_dir) / DECISIONS_LOG.name
+    _atomic_write(log, "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows)
+                  .encode("ascii", "replace"))
+    called = [r for r in rows if r["agree"] is not None]
+    agree = sum(1 for r in called if r["agree"])
+    eye = len(rows) - len(called)
+    print(f"presort agreement: agree {agree} of {len(called)} called pairs; pairs "
+          f"{len(rows)} (needs-eye {eye}, no call) -> {log.name}")
+    return 0
+
+
 def main(argv=None, fr_batch=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["agreement"]:
+        return agreement_main(argv[1:])
     ap = argparse.ArgumentParser(prog="lw_presort.py")
     ap.add_argument("--images", default=str(IMAGES))
     ap.add_argument("--clean-root", default=str(CLEAN_ROOT))

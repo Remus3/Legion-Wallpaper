@@ -511,6 +511,29 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
 
 ## Now
 
+- **W50-LW-1 - BUILT, AWAITING NEXT BATCH (2026-12-13, MAIN ORDER W50; LEDGER 422).** A first-pass batch end writes
+  PASS/FAIL/HELD/FLAG counts into the hand-off (`LAST BATCH:` line under SESSION, state
+  ops/runtime/last_batch.json, re-stamped by lw_next_session --write). Done when the hand-off
+  after the next batch carries the four counts.
+
+- **W50-LW-2 - DONE 2026-12-13 (MAIN ORDER W50; LEDGER 422).** Log the operator's approve/reject beside
+  the shadow pre-sort verdict and print the agreement count: `python tools/lw_presort.py
+  agreement` (pairs log ops/runtime/presort/decisions.jsonl). Done when the command prints the
+  agreement count over logged pairs. Read back 2026-12-13: prints agree 0 of 0 called pairs, pairs 0
+  (no operator decision since the 12-07 record; W49-QUEUE sitting not yet held).
+
+- **W50-LW-3 - BLOCKED (2026-12-13, MAIN ORDER W50; LEDGER 422).** Record the kit-rollout build child's step
+  times in its usage row note. Done when the next such row's note carries step times.
+  Blocked: the `kit-rollout v<n>` row is written by MAIN's rollout spawner through the vendored
+  kit, with the label fixed before the child runs; LW cannot relabel it without editing the kit
+  (item 11) or rewriting a kit-owned ledger row. LW's own adoption row already carries the
+  parent steps (W49-1); the child's steps land in ops/runtime/inbox_responder/adoption_steps.json.
+  Unblocks: a kit spawn post-run note hook, or MAIN's spawner appending that file's summary.
+
+- **W50-LW-4 - DONE 2026-12-13 (MAIN ORDER W50; LEDGER 422).** lw_inbox_responder logs the child's output
+  tail and the last progress step when rc is not 0. Done when a test with a failing stub child
+  shows both in the log.
+
 - **FINAL-DEGRADED - DONE 2026-11-29 (fb50c6f f218afa; LEDGER 397/398).** Degraded final pass (deband +
   exact 2560x1440 conform, face_repair=skipped, adjudicate-finalpass decision B) over the 66 cleaning-done slugs: 65 at
   _finalneedauth awaiting operator approve/reject; 281-cleanup gate-fail (G1 band_delta +1.99e-06), not submitted.

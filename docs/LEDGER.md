@@ -31,6 +31,24 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+422. DONE **2026-12-13 (MAIN ORDER 2026-12-13-1546 Fleet Insights W50, 4 items; responder-authored; commit in this entry's commit).**
+   Note sha256 1f19abd5fec1de8e340811b86684f1dd5c7d00e4df8093d3fde1ba039dd53881 (2283 bytes), verify_main MATCH
+   (re-hashed by the responder run). ROADMAP rows W50-LW-1..4 filed before work.
+   W50-LW-1 BUILT: lw_first_pass main (non-dry batch) calls lw_next_session.record_batch -> ops/runtime/last_batch.json
+   plus a generated `LAST BATCH: first-pass <ts> PASS n FAIL n HELD n FLAG n (...)` line under SESSION; --write
+   re-stamps it so /done keeps it. Done-condition (next batch) still open.
+   W50-LW-2 DONE: `python tools/lw_presort.py agreement` pairs each operator APPROVE_<stage>/REJECT at or after a
+   presort record's generated time with that row's bucket, rewrites ops/runtime/presort/decisions.jsonl, prints the
+   agreement count. Read back live: agree 0 of 0 called pairs; pairs 0 (no operator decision since 12-07).
+   W50-LW-3 BLOCKED: the `kit-rollout v<n>` usage row is written by MAIN's rollout spawner via the vendored kit with
+   the label fixed before the child runs (v37 row: note `kit-rollout v37`, no steps); LW cannot relabel it without a
+   kit edit (item 11). Unblocks: a kit post-run note hook or MAIN's spawner appending adoption_steps.json's summary.
+   W50-LW-4 DONE: lw_inbox_responder.spawn passes return_stderr=True; on rc not 0 the disposition (= run-log reason)
+   carries output_tail() (last 300 chars of stderr, else result, ASCII one line) and child_progress().
+   Tests: tests/test_w50_lw.py (9). Suite via fleet_suite_gate + tools/lw_suite.py -q: exit 0, 4808 passed 18 skipped
+   (parallel) + 211 passed 2 skipped (serial). A raw `pytest tests -q` through the gate exited 1 first: pytest-timeout
+   in the serial-only tests/test_no_identity_enters_history.py (LEDGER 420), not a W50 change.
+
 421. DONE **2026-12-08 (MAIN FIX 2026-12-07-2300 FLEET-KIT v37 cumulative adopted; nightly Maint-KitRollout run; responder-authored).**
    Note sha256 2e976503c6d27c0be0b9f4355073b58271e1e92aa4ad2a222804b289aeff9824 (9838 bytes), verify_main MATCH
    (re-hashed by the responder run). Vendoring commit 9f8986d; MANIFEST sha256 4aaaef00...cc152d2 equals section 1;

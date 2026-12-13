@@ -1002,6 +1002,27 @@ def child_progress(root: Path | None = None) -> str:
         return f"progress file unreadable ({type(exc).__name__})"
 
 
+# MAIN ORDER 2026-12-13-1546 item W50-LW-4: a run whose child exits rc != 0
+# logs the child's output tail (stderr, else its result text) beside the last
+# progress step, in the disposition that becomes the run-log line's reason.
+OUTPUT_TAIL_CHARS = 300
+
+
+def output_tail(line: dict, cap: int = OUTPUT_TAIL_CHARS) -> str:
+    """One ASCII line: the last `cap` chars of the child's stderr, else its
+    result text, else the kit's error field. Never raises."""
+    for key in ("stderr", "result", "error"):
+        val = line.get(key)
+        if isinstance(val, bytes):
+            val = val.decode("utf-8", "replace")
+        if isinstance(val, str) and val.strip():
+            rows = [x.strip() for x in val.splitlines() if x.strip()]
+            text = " | ".join(rows)[-cap:]
+            return (f"output tail ({key}): "
+                    + text.encode("ascii", "backslashreplace").decode("ascii"))
+    return "output tail: none captured"
+
+
 # MAIN ORDER 2026-11-29-1415 item LW-1 (W48): an ORDER row was held open to the
 # 1800 s timeout after the child's progress row already read done (the claude
 # process lingered). The runner handed to kit.spawn polls the child's progress
@@ -1149,7 +1170,7 @@ def spawn(note_path: Path, dry_run: bool = False, *,
                                      governor_timeout=SLOT_WAIT_S if governor else None,
                                      timeout=RUN_TIMEOUT_S, extra=RESPONDER_EXTRA,
                                      stdin=True, halt_file=HALT_PATH,
-                                     kind="inbox", **seams)
+                                     return_stderr=True, kind="inbox", **seams)
     except lw_headless_env.HeadlessRefused as exc:
         if not dry_run:
             lw_headless_env.log_refusal("lw_inbox_responder", str(exc))
@@ -1162,6 +1183,8 @@ def spawn(note_path: Path, dry_run: bool = False, *,
     if line.get("error") == "timeout":
         return _auto("spawn", f"kit.spawn run timed out after {RUN_TIMEOUT_S}s; "
                               f"{child_progress()}{tail}")
+    if line.get("rc") not in (0, None):
+        tail = f"; {output_tail(line)}; {child_progress()}{tail}"
     done_note = "; ended on child progress done" if ended.get("ended_on_done") else ""
     return _auto("spawn", f"kit.spawn run rc {line.get('rc')} model {line.get('model')} "
                           f"effort {line.get('effort')} {line.get('duration_s')}s"

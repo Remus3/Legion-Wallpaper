@@ -1023,6 +1023,12 @@ def main(argv=None):
                      if ln.strip() and not ln.strip().startswith("#")]
         counts = run_batch(slugs, limit=args.limit, dry_run=args.dry_run,
                            crop_overrides=overrides)
+        if not args.dry_run:
+            # W50-LW-1 (MAIN ORDER 2026-12-13-1546): the batch end writes its
+            # PASS/FAIL/HELD/FLAG counts into the hand-off.
+            import lw_next_session
+            line = lw_next_session.record_batch("first-pass", counts)
+            _log(f"hand-off batch line: {line or 'NOT WRITTEN'}")
         if not args.dry_run and (counts.get("pass") or counts.get("flag")):
             # a batch that submitted new renditions re-applies the cap
             res = cap_needauth_renditions(lw_paths.pictures_dir())
