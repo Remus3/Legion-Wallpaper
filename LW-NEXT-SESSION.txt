@@ -1,7 +1,7 @@
 NEXT SESSION
 ------------
 SESSION: 105
-KIT: v37 (ops/fleet_kit/MANIFEST.json)
+KIT: v38 (ops/fleet_kit/MANIFEST.json)
 ANSWERS OWED: 0
 Task: CI-104 first - read CI for the session 104 /done push tip; then FIRST-PASS-710 when its progress file reads done; then every remaining item in order.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
