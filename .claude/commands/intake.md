@@ -32,7 +32,7 @@ Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (T1 INTAKE, slugg
 Per image, in order:
 
 1. `... lw_pipeline.py intake <file> --dry-run` - show the exact op plan (slug chosen per grammar 2.5, backup copy to `images\9.Image Backup\<slug>\` with verbatim name, scratch copy to `images\1.First Pass Scratch\<slug>\<slug>_firstinitial.<ext>`, delete from 0.Originals last).
-2. Sanity-check the plan: slug is a lowercase hyphen ID (underscore is reserved for phase tokens), no collision surprises, duplicate re-intake of a hash-equal file is refused.
+2. Sanity-check the plan: slug is a lowercase hyphen ID (underscore is reserved for phase tokens), no collision surprises, duplicate re-intake of a hash-equal file is refused. Every executed refusal is appended with its reason to `ops/runtime/intake_refusals.jsonl`.
 3. Execute: `... lw_pipeline.py intake <file>`. On failure, the file stays in 0.Originals (T1 recovery is idempotent) - report and continue with the next file.
 
 `--all` batch mode is acceptable once the per-file dry-run plans have been reviewed.

@@ -1413,6 +1413,10 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   Also parked: 5 files still in `0.Originals`, each refused by the near-dup
   gate (`ops/runtime/intake_refused_2026-09-07.txt` records why, since the CLI
   prints that refusal to stdout ONLY and no log or state file captures it).
+  INTAKE-REFUSALS - BUILT 2026-12-19 (pipeline build slice): every intake skip
+  (not_found / ineligible / duplicate / near_dup) now appends one row with sha256, matched
+  slug and hash evidence to `ops/runtime/intake_refusals.jsonl`
+  (tests/test_lw_pipeline_intake_refusals.py). (a)-(c) above stay operator calls.
 
 - **github-community-checklist - DONE 2026-09-08 (`eacb64e`), and the one
   operator action is now CLOSED.** All five empty items on Insights > Community

@@ -330,6 +330,9 @@ class Ctx:
     def phash_cache_path(self):
         return self.project_root / "ops" / "runtime" / "intake_phash_cache.json"
 
+    def intake_refusals_path(self):
+        return self.project_root / "ops" / "runtime" / "intake_refusals.jsonl"
+
     def rel(self, path):
         try:
             return str(Path(path).relative_to(self.root)).replace("\\", "/")
@@ -845,6 +848,31 @@ def eligibility_reason(path):
     return None
 
 
+def refuse_intake(ctx, src, kind, reason, sha256=None, near=None, hint=""):
+    """Print one intake refusal and append it to intake_refusals.jsonl.
+
+    A refused file stays in 0.Originals, so without a record the reason is lost
+    with the console of the run that refused it. `kind` is one of not_found,
+    ineligible, duplicate, near_dup. An unwritable log is reported and never
+    stops the batch; a dry run records nothing.
+    """
+    print(f"skip {src.name}: {reason}{hint}")
+    if ctx.dry:
+        return
+    near = near or {}
+    row = {"ts": iso_now(), "file": src.name, "kind": kind, "reason": reason,
+           "sha256": sha256, "slug": near.get("slug"),
+           "evidence": near.get("evidence") or {}}
+    p = ctx.intake_refusals_path()
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, "a", encoding="ascii", newline="\n") as f:
+            f.write(json.dumps(row) + "\n")
+    except OSError as exc:
+        print(f"note: refusal not recorded for {src.name} "
+              f"({type(exc).__name__})")
+
+
 def cmd_intake(ctx, files, do_all, allow_near_dup=False):
     orig_dir = ctx.root / ORIGINALS
     if do_all:
@@ -879,17 +907,17 @@ def cmd_intake(ctx, files, do_all, allow_near_dup=False):
 
     for src in targets:
         if not src.is_file():
-            print(f"skip {src.name}: not found")
+            refuse_intake(ctx, src, "not_found", "not found")
             continue
         reason = eligibility_reason(src)
         if reason:
-            print(f"skip {src.name}: {reason}")
+            refuse_intake(ctx, src, "ineligible", reason)
             continue
         original_hash = sha256_file(src)
         try:
             slug = unique_slug(ctx, slugify(src.name), original_hash)
         except PipelineError as e:
-            print(f"skip {src.name}: {e}")
+            refuse_intake(ctx, src, "duplicate", str(e), sha256=original_hash)
             continue
         # sha256 refusal (inside unique_slug) has already had its say; this
         # catches the case it structurally cannot see - the same artwork
@@ -901,8 +929,10 @@ def cmd_intake(ctx, files, do_all, allow_near_dup=False):
         if near["decision"] == "match":
             summary = _near_dup_summary(near)
             if not allow_near_dup:
-                print(f"skip {src.name}: near-duplicate of {summary} - "
-                      f"re-run with --allow-near-dup to intake anyway")
+                refuse_intake(
+                    ctx, src, "near_dup", f"near-duplicate of {summary}",
+                    sha256=original_hash, near=near,
+                    hint=" - re-run with --allow-near-dup to intake anyway")
                 continue
             intake_note = f"near-dup override: {summary}"
             print(f"note: {src.name} near-dup override - {summary}")
