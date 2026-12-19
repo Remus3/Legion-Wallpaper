@@ -28,8 +28,8 @@ only pass above left 856 of 1453 library slugs out of the root (the 2026-12-07
 intake batch sits in 1.First Pass Scratch). `plan_library` takes the best
 available version of EVERY slug in stages 1-8 (latest stage, then the latest
 artifact in it: lastdone > finaldone > finalneedauth > finalinitial > cleandone
-> cleanneedauth > cleaninitial > firstneedauth > firstinitial; working files
-never), one root file per slug. A superseded root copy of that slug goes to the
+> cleanneedauth > cleaninitial > firstdone > firstneedauth > firstinitial; working
+files never), one root file per slug. A superseded root copy of that slug goes to the
 Recycle Bin only when its bytes also live in the slug's pipeline or
 9.Image Backup folder; otherwise it is KEPT and reported. Root files that name
 no library slug (the operator's own) are never touched. The LW-Wallpaper tick
@@ -68,12 +68,12 @@ LIBRARY_STAGES = ("8.End Review", "7.Last Scratch", "6.Final Done", "5.Final Scr
 BACKUP_STAGE = "9.Image Backup"
 # Best artifact first. Working files (_firstworking_NN etc.) are never shown.
 ARTIFACT_RANK = ("lastdone", "finaldone", "finalneedauth", "finalinitial", "cleandone",
-                 "cleanneedauth", "cleaninitial", "firstneedauth", "firstinitial")
+                 "cleanneedauth", "cleaninitial", "firstdone", "firstneedauth", "firstinitial")
 # What the LW-Wallpaper rotator can show (lw_wallpaper_config.json extensions).
 WALLPAPER_EXTS = {".png", ".jpg", ".jpeg", ".bmp"}
 _ROOT_NAME = re.compile(
     r"^(?P<slug>.+)_(?:lastdone|finaldone|finalneedauth|finalinitial|finalworking_\d+"
-    r"|cleandone|cleanneedauth|cleaninitial|cleanworking_\d+|firstneedauth"
+    r"|cleandone|cleanneedauth|cleaninitial|cleanworking_\d+|firstdone|firstneedauth"
     r"|firstworking_\d+|firstinitial)$", re.IGNORECASE)
 
 

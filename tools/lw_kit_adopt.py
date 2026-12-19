@@ -349,7 +349,8 @@ CHILD_TASK = "responder-run"  # tools/lw_inbox_responder.CHILD_TASK
 
 
 def restamp_kit_line(root, version):
-    """Rewrite root's hand-off KIT line to `version` (LF, atomic). True when the
+    """Rewrite root's hand-off KIT line to `version` and its WAITING line from
+    disk (W51-LW-3) (LF, atomic). True when the
     file exists and was stamped; a missing hand-off is False (nothing staged)."""
     path = Path(root) / HANDOFF
     if not path.is_file():
@@ -358,7 +359,10 @@ def restamp_kit_line(root, version):
     import lw_next_session
 
     text = path.read_bytes().decode("ascii")
-    _atomic_write_bytes(path, lw_next_session.stamp_kit(text, version).encode("ascii"))
+    text = lw_next_session.stamp_kit(text, version)
+    text = lw_next_session.stamp_waiting(
+        text, lw_next_session.waiting_counts(Path(root) / "images"))
+    _atomic_write_bytes(path, text.encode("ascii"))
     return True
 
 

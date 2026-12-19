@@ -970,6 +970,26 @@ def run_batch(slugs, limit=None, dry_run=False, crop_overrides=None):
     return counts
 
 
+def refresh_review(run=None):
+    """Batch end (W51-LW-2): rebuild the review pages, pre-sort the queue, then
+    rebuild again. The pages come first because the pre-sort takes hours on a
+    long queue. A failed step is logged and never fails the finished batch."""
+    run = run or (lambda argv: subprocess.run(
+        argv, capture_output=True, text=True, errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
+    pages = [("lw_pipeline.py", "scan"), ("lw_review_queue.py",)]
+    results = []
+    for step in [*pages, ("lw_presort.py", "--progress", "presort"), *pages]:
+        script = str(Path(__file__).resolve().parent / step[0])
+        try:
+            rc = run([sys.executable, script, *step[1:]]).returncode
+        except (OSError, subprocess.SubprocessError) as exc:
+            rc = type(exc).__name__
+        results.append((step[0], rc))
+        _log(f"review refresh: {step[0]} rc {rc}")
+    return results
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(
         prog="lw_first_pass",
@@ -1033,6 +1053,7 @@ def main(argv=None):
             # a batch that submitted new renditions re-applies the cap
             res = cap_needauth_renditions(lw_paths.pictures_dir())
             _log("rendition cap: found={found} kept={kept} moved={moved}".format(**res))
+            refresh_review()
         return 0
 
     if not args.slug:

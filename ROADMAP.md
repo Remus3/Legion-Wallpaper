@@ -511,6 +511,25 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
 
 ## Now
 
+- **W51-LW-1 - BUILT, AWAITING THE FIRST OPERATOR CLICK (2026-12-19, MAIN ORDER W51).** Judge the wallpaper on
+  screen: `lw_wallpaper_rotate.py approve-current` / `reject-current` and two desktop shortcuts. Done when
+  one click writes an operator line in PIPELINE_LOG.md and `lw_presort agreement` shows 1 or more pairs.
+
+- **W51-LW-2 - PAGES BUILT; PRE-SORT OF THE 12-07 BATCH OPEN (2026-12-19, MAIN ORDER W51).** The first-pass
+  batch end rebuilds the review pages (50 slugs each) and re-runs the pre-sort. Open: the pre-sort record
+  still covers the 217 slugs of 12-07; run `python tools/lw_presort.py --progress presort` supervised
+  (75 min for 217 slugs, so about 5 h for 901), or let the next batch end do it.
+
+- **W51-LW-3 - DONE 2026-12-19 (MAIN ORDER W51).** The hand-off WAITING line is counted from disk by
+  `lw_next_session.py --write` and by the kit adoption closeout.
+
+- **W51-LW-4 - BUILT, AWAITING THE NEXT KIT ORDER (2026-12-19, MAIN ORDER W51).** The responder closes the
+  responder-run row as done or failed when its run ends. Done when the stale check lists no
+  responder-run row after the next kit order.
+
+- **W51-LW-5 - DONE 2026-12-19 (MAIN ORDER W51).** The responder child's prompt states RUN_TIMEOUT_S and a
+  stop-and-commit point 5 minutes before it.
+
 - **W50-LW-1 - BUILT, AWAITING NEXT BATCH (2026-12-13, MAIN ORDER W50; LEDGER 422).** A first-pass batch end writes
   PASS/FAIL/HELD/FLAG counts into the hand-off (`LAST BATCH:` line under SESSION, state
   ops/runtime/last_batch.json, re-stamped by lw_next_session --write). Done when the hand-off

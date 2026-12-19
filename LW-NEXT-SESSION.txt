@@ -1,6 +1,7 @@
 NEXT SESSION
 ------------
 SESSION: 105
+WAITING: 901 needauth files on disk (first 832, clean 3, final 66, last 0)
 KIT: v38 (ops/fleet_kit/MANIFEST.json)
 ANSWERS OWED: 0
 Task: CI-104 first - read CI for the session 104 /done push tip; then FIRST-PASS-710 when its progress file reads done; then every remaining item in order.

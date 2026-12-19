@@ -26,6 +26,9 @@ Usage:
   lw_wallpaper_rotate.py reshuffle          force a new cycle now
   lw_wallpaper_rotate.py install            register the LW-Wallpaper task
   lw_wallpaper_rotate.py uninstall          remove the LW-Wallpaper task
+  lw_wallpaper_rotate.py approve-current    operator: approve the shown picture
+  lw_wallpaper_rotate.py reject-current     operator: reject the shown picture
+  lw_wallpaper_rotate.py install-shortcuts  two desktop shortcuts for the above
 """
 from __future__ import annotations
 
@@ -445,6 +448,123 @@ def reshuffle(config, rng=None) -> int:
     return 0
 
 
+# ------------------------------------------------- operator decision (W51-LW-1)
+# MAIN ORDER 2026-12-19-1044: the operator judges the picture on screen. Only an
+# operator click runs these (they log actor=operator), never a tick or an agent.
+# Refused unless the picture on screen IS the file waiting for approval, and for
+# MIN_VIEW_S after a rotation, so a click aimed at the previous picture cannot
+# decide the next one. The desktop is not advanced: a double click then finds
+# nothing waiting and is refused.
+
+MIN_VIEW_S = 5
+SPI_GETDESKWALLPAPER = 0x0073
+REJECT_NOTE = "rejected from the desktop"
+SHORTCUTS = {"LW approve wallpaper": "approve-current",
+             "LW reject wallpaper": "reject-current"}
+
+
+def get_wallpaper() -> str:
+    """Path of the wallpaper on the desktop, or "" when it cannot be read."""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        ok = ctypes.WinDLL("user32").SystemParametersInfoW(
+            SPI_GETDESKWALLPAPER, len(buf), buf, 0)
+        return buf.value if ok else ""
+    except Exception as exc:  # noqa: BLE001 - unreadable = refuse, never a crash
+        _log(f"get_wallpaper failed: {type(exc).__name__}: {exc}")
+        return ""
+
+
+def waiting_slug(shown, images_dir):
+    """(slug, "") when `shown` holds the bytes of a needauth file, else (None, why)."""
+    import lw_pipeline as pl
+    shown = Path(shown)
+    milestone = pl.parse_milestone(shown.name)
+    if not milestone or milestone["phase"] != "needauth":
+        return None, "this picture is not waiting for approval"
+    slug, stage = milestone["slug"], milestone["stage"]
+    waiting = Path(images_dir) / pl.SCRATCH_DIR[stage] / slug / shown.name
+    if not waiting.is_file():
+        return None, f"{slug} was already decided"
+    if not shown.is_file() or pl.sha256_file(shown) != pl.sha256_file(waiting):
+        return None, f"{slug} on screen is not the version waiting for approval"
+    return slug, ""
+
+
+def decide_current(config, verb, images_dir=None, shown_fn=None, pipeline_fn=None,
+                   now=None):
+    """Pass the shown slug to lw_pipeline as the operator. Returns (code, message)."""
+    state = load_state(Path(str(config["state_path"])))
+    name = state.get("last_shown")
+    if not name:
+        return 2, "no picture has been shown yet"
+    shown = _source_dir(config) / name
+    on_screen = (shown_fn or get_wallpaper)()
+    if os.path.normcase(os.path.normpath(on_screen or ".")) != \
+            os.path.normcase(os.path.normpath(str(shown))):
+        return 2, "the picture on screen was not set by the rotator"
+    try:
+        ticked = datetime.fromisoformat(str(state.get("last_tick_utc")))
+    except ValueError:
+        ticked = None
+    if ticked and 0 <= ((now or datetime.now(UTC)) - ticked).total_seconds() < MIN_VIEW_S:
+        return 2, "the picture just changed - look, then click again"
+    images_dir = Path(images_dir) if images_dir else ROOT / "images"
+    slug, why = waiting_slug(shown, images_dir)
+    if slug is None:
+        return 2, why
+    if pipeline_fn is None:
+        import lw_pipeline
+        pipeline_fn = lw_pipeline.main
+    argv = ["--root", str(images_dir), verb, slug]
+    argv += ["--actor", "operator"] if verb == "approve" else ["--note", REJECT_NOTE]
+    try:
+        code = pipeline_fn(argv)
+    except Exception as exc:  # noqa: BLE001 - raw error to the log only
+        _log(f"{verb}-current {slug} crashed: {type(exc).__name__}: {exc}")
+        code = 1
+    _log(f"{verb}-current {slug} rc {code}")
+    if code != 0:
+        return code, f"could not {verb} {slug} (see logs)"
+    return 0, f"{'approved' if verb == 'approve' else 'rejected'} {slug}"
+
+
+def _notify(message: str) -> None:
+    """The click's answer: pythonw has no console, so a small message box."""
+    try:
+        ctypes.WinDLL("user32").MessageBoxW(None, message, "Legion Wallpaper", 0x40)
+    except Exception as exc:  # noqa: BLE001 - the decision already stands
+        _log(f"notify failed: {type(exc).__name__}: {exc}")
+
+
+def install_shortcuts(runner=None) -> int:
+    """Write the two desktop shortcuts (WScript.Shell, no console window)."""
+    def quote(value):
+        return "'" + str(value).replace("'", "''") + "'"
+
+    lines = ["$ErrorActionPreference = 'Stop'",
+             "$desk = [Environment]::GetFolderPath('Desktop')",
+             "$shell = New-Object -ComObject WScript.Shell"]
+    for name, cmd in SHORTCUTS.items():
+        arguments = f'"{Path(__file__).resolve()}" {cmd} --notify'
+        lines += [f"$s = $shell.CreateShortcut((Join-Path $desk {quote(name + '.lnk')}))",
+                  f"$s.TargetPath = {quote(_pythonw())}",
+                  f"$s.Arguments = {quote(arguments)}",
+                  f"$s.WorkingDirectory = {quote(ROOT)}",
+                  "$s.Save()"]
+    proc = (runner or subprocess.run)(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "; ".join(lines)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=60, creationflags=NO_WINDOW)
+    if proc.returncode != 0:
+        _log(f"shortcut install rc={proc.returncode} stderr={proc.stderr!r}")
+        print("install-shortcuts: could not write the shortcuts (see logs)",
+              file=sys.stderr)
+        return 1
+    print("install-shortcuts: " + ", ".join(SHORTCUTS))
+    return 0
+
+
 # -------------------------------------------------------------- scheduling
 
 def _pythonw() -> str:
@@ -640,9 +760,16 @@ def main(argv=None) -> int:
     reshuffle_p = sub.add_parser("reshuffle", help="force a new cycle now")
     install_p = sub.add_parser("install", help=f"register the {TASK_NAME} scheduled task")
     uninstall_p = sub.add_parser("uninstall", help=f"remove the {TASK_NAME} scheduled task")
+    approve_p = sub.add_parser("approve-current", help="operator: approve the shown picture")
+    reject_p = sub.add_parser("reject-current", help="operator: reject the shown picture")
+    for subcommand in (approve_p, reject_p):
+        subcommand.add_argument("--notify", action="store_true",
+                                help="answer in a message box (the shortcuts pass it)")
+    shortcuts_p = sub.add_parser("install-shortcuts", help="write the two desktop shortcuts")
     # SUPPRESS on the subcommand copies so a --config given BEFORE the
     # subcommand is not overwritten by the subparser's own default.
-    for subcommand in (tick_p, status_p, reshuffle_p, install_p, uninstall_p):
+    for subcommand in (tick_p, status_p, reshuffle_p, install_p, uninstall_p,
+                       approve_p, reject_p, shortcuts_p):
         _add_config_arg(subcommand, argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
@@ -672,6 +799,14 @@ def main(argv=None) -> int:
         return reshuffle(cfg)
     if args.cmd == "install":
         return install(cfg)
+    if args.cmd in ("approve-current", "reject-current"):
+        code, message = decide_current(cfg, args.cmd.partition("-")[0])
+        print(f"{args.cmd}: {message}")
+        if args.notify:
+            _notify(message)
+        return code
+    if args.cmd == "install-shortcuts":
+        return install_shortcuts()
     return uninstall()
 
 

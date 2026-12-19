@@ -11,6 +11,10 @@ exact `lw_pipeline approve` / `reject` commands, so the operator can work the
 queue in one sitting. Read-only on images and manifests; refresh the state
 first with `python tools/lw_pipeline.py scan`.
 
+W51-LW-2: the rows go in pages of PAGE_SIZE slugs, <out stem>/page-NN.md beside
+the main file, which keeps the presort / ladder sections and links the pages.
+The first-pass batch end (lw_first_pass.refresh_review) rebuilds all of it.
+
     python tools/lw_review_queue.py [--state P] [--images D] [--out P]
 """
 from __future__ import annotations
@@ -26,6 +30,7 @@ STATE = REPO / "ops" / "runtime" / "pipeline_state.json"
 IMAGES = REPO / "images"
 OUT = REPO / "ops" / "loop" / "control" / "review_queue.md"
 METRICS = ("lap_ratio", "halo_pct", "band_delta", "msssim", "lpips")
+PAGE_SIZE = 50
 TITLE = "# LW review queue - slugs waiting for approval"
 # Sections owned by other writers (tools/lw_presort.py: "presort", "ladder").
 # They sit at the top of the page and survive a re-render of the queue below.
@@ -102,6 +107,46 @@ def render(rows: list[dict], generated: str) -> str:
     return text.encode("ascii", "replace").decode("ascii")
 
 
+def pages(rows: list[dict], size: int = PAGE_SIZE) -> list[list[dict]]:
+    return [rows[i:i + size] for i in range(0, len(rows), size)]
+
+
+def render_index(rows: list[dict], generated: str, folder: str) -> str:
+    """The main file: one line per page; the rows live in the pages."""
+    lines = [TITLE, "", f"State scanned: {generated}. Waiting: {len(rows)}.",
+             "Refresh: `python tools/lw_pipeline.py scan` then "
+             "`python tools/lw_review_queue.py`.", ""]
+    lines += [f"- {folder}/page-{n:02d}.md: {len(p)} slugs, {p[0]['slug']} to {p[-1]['slug']}"
+              for n, p in enumerate(pages(rows), 1)]
+    return ("\n".join(lines) + "\n").encode("ascii", "replace").decode("ascii")
+
+
+def waiting_files(images: Path = IMAGES) -> int:
+    """needauth files on disk, read without the state document."""
+    return sum(1 for p in Path(images).glob("*/*/*needauth.*") if p.is_file())
+
+
+def _write(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(text.encode("ascii", "replace"))
+    tmp.replace(path)
+
+
+def write_pages(rows: list[dict], generated: str, folder: Path) -> int:
+    """One file per PAGE_SIZE slugs; pages left from a longer queue are removed
+    (generated files, rebuilt from the pipeline on every run)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    keep = set()
+    for n, page in enumerate(pages(rows), 1):
+        path = folder / f"page-{n:02d}.md"
+        _write(path, render(page, generated))
+        keep.add(path.name)
+    for old in folder.glob("page-*.md"):
+        if old.name not in keep:
+            old.unlink()
+    return len(keep)
+
+
 def sections(text: str) -> list[tuple[str, str]]:
     """(name, body) of every marked section, in page order."""
     return [(m.group(1), m.group(2)) for m in _SECTION_RE.finditer(text or "")]
@@ -146,14 +191,14 @@ def main(argv=None) -> int:
         return 1
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    page = render(rows, str(generated))
+    count = write_pages(rows, str(generated), out.with_suffix(""))
+    page = render_index(rows, str(generated), out.stem)
     if out.is_file():
         for name, body in sections(out.read_text(encoding="ascii", errors="replace")):
             page = splice_section(page, name, body)
-    tmp = out.with_name(out.name + ".tmp")
-    tmp.write_bytes(page.encode("ascii", "replace"))
-    tmp.replace(out)
-    print(f"review queue: {len(rows)} waiting -> {out.name}")
+    _write(out, page)
+    print(f"review queue: {len(rows)} waiting in {count} page(s), "
+          f"{waiting_files(Path(args.images))} needauth files on disk -> {out.name}")
     return 0
 
 

@@ -92,7 +92,8 @@ fleet_test_guard.install(
     # failed every xdist worker's session teardown. Guarded at the writer in
     # _lw_live_state_redirect instead (tests/test_hermetic_review_queue.py).
     extra_ignore=("ops/loop/control/headless_budget.json*",
-                  "ops/loop/control/review_queue.md"))
+                  "ops/loop/control/review_queue.md",
+                  "ops/loop/control/review_queue/*"))
 
 
 @pytest.fixture(autouse=True)

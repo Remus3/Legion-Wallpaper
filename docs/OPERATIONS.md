@@ -203,6 +203,7 @@ schtasks /Delete /TN "LW-WeeklyHygiene" /F
 ```
 python "<repo>\tools\lw_wallpaper_rotate.py" install
 python "<repo>\tools\lw_wallpaper_rotate.py" uninstall
+python "<repo>\tools\lw_wallpaper_rotate.py" install-shortcuts
 ```
 
 It writes a Task Scheduler XML (`ops/runtime/lw_wallpaper_task.xml`) and

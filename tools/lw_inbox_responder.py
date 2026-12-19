@@ -751,12 +751,27 @@ def _race_guards():
     return lw_race_guards
 
 
+# MAIN ORDER 2026-12-19-1044 item W51-LW-5: the W50 run used 1716.9 s of the
+# 1800 s cap while its ORDER said stop at 40 minutes.
+STOP_MARGIN_S = 300
+
+
+def time_limit_rule() -> str:
+    """The child's real limit and its stop-and-commit point."""
+    stop = RUN_TIMEOUT_S - STOP_MARGIN_S
+    return (f"TIME LIMIT: this run is killed {RUN_TIMEOUT_S} s after it starts, suite-gate "
+            f"waits included, whatever stop time the note gives. At {stop} s stop starting "
+            "work: commit what is finished and tested, record the rest as LEFT, and send "
+            "the one reply.")
+
+
 def spawn_prompt(note_path: Path, provenance: str = "") -> str:
     """The child's prompt. The parent's MAIN digest, when computed, is appended,
     then the item-14 inbox-cost rule, the item-13 checklist rule and the
     item-16 race-guard rule."""
     prompt = _PROMPT.format(note=note_path.as_posix())
     prompt = f"{prompt} {provenance}" if provenance else prompt
+    prompt = f"{prompt} {time_limit_rule()}"
     prompt = f"{prompt} {inbox_cost_rule(note_path)}"
     prompt = f"{prompt} {lw_checklist.child_rule(CHILD_TASK, FIRE_N)}"
     return f"{prompt} {_race_guards().CHILD_RULE}"
@@ -1119,6 +1134,28 @@ def adoption_steps_now(steps_path: Path | None = None) -> str:
         return "no adoption steps file"
 
 
+def close_child_row(ok: bool, why: str, root: Path | None = None) -> bool:
+    """MAIN ORDER 2026-12-19-1044 item W51-LW-4: the run has ended, so its
+    progress row may not keep reading running. True when a running row was
+    closed as done / failed. Never raises."""
+    root = Path(lw_headless_env.FLEET_ROOT) if root is None else Path(root)
+    path = root / "ops" / "loop" / "control" / "progress" / f"{CHILD_TASK}.json"
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if doc.get("status") != "running":
+            return False
+        doc.update(status="done" if ok else "failed", eta_s=0, reason=why[:120],
+                   updated=dt.datetime.now().astimezone().isoformat(timespec="seconds"))
+        if ok:
+            doc.update(pct=100, checklist=[])
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(doc), encoding="ascii")
+        tmp.replace(path)
+    except (OSError, ValueError, AttributeError):
+        return False
+    return True
+
+
 def spawn(note_path: Path, dry_run: bool = False, *,
           kit_seams: dict | None = None, kind: str = "inbox") -> Disposition:
     """One headless run for one note, through `kit.spawn`. Waits for it.
@@ -1173,18 +1210,24 @@ def spawn(note_path: Path, dry_run: bool = False, *,
                                      return_stderr=True, kind="inbox", **seams)
     except lw_headless_env.HeadlessRefused as exc:
         if not dry_run:
+            close_child_row(False, "spawn refused")
             lw_headless_env.log_refusal("lw_inbox_responder", str(exc))
         return Disposition(UNAVAILABLE, "spawn", f"headless spawn refused: {exc}", True)
     except OSError as exc:
+        if not dry_run:
+            close_child_row(False, "spawn failed to start")
         return Disposition(UNAVAILABLE, "spawn",
                            f"could not start claude ({type(exc).__name__})", False)
     if adoption is not None:
         tail = f"{tail}; {adoption_steps_now()}"
+    last = child_progress()  # read before the row is closed below
+    ok = line.get("rc") == 0 or bool(ended.get("ended_on_done"))
+    close_child_row(ok, f"run ended rc {line.get('rc')} error {line.get('error')}")
     if line.get("error") == "timeout":
         return _auto("spawn", f"kit.spawn run timed out after {RUN_TIMEOUT_S}s; "
-                              f"{child_progress()}{tail}")
+                              f"{last}{tail}")
     if line.get("rc") not in (0, None):
-        tail = f"; {output_tail(line)}; {child_progress()}{tail}"
+        tail = f"; {output_tail(line)}; {last}{tail}"
     done_note = "; ended on child progress done" if ended.get("ended_on_done") else ""
     return _auto("spawn", f"kit.spawn run rc {line.get('rc')} model {line.get('model')} "
                           f"effort {line.get('effort')} {line.get('duration_s')}s"

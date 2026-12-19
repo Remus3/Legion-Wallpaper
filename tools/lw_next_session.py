@@ -323,6 +323,38 @@ def record_batch(kind, counts, *, root=None, state_path=None, intent_path=None):
     return batch_line(doc)
 
 
+# MAIN ORDER 2026-12-19-1044 item W51-LW-3: the counts of pictures waiting for the
+# operator are read from disk on every close (--write and the kit adoption
+# closeout), never typed: the hand-off said about 148 while 832 waited.
+WAITING_LINE = re.compile(r"^WAITING:[^\n]*\n?", re.M)
+WAITING_STAGES = ("first", "clean", "final", "last")
+
+
+def waiting_counts(images=None):
+    """{stage: needauth files on disk}, or None when images/ cannot be read."""
+    base = Path(images) if images is not None else ROOT / "images"
+    if not base.is_dir():
+        return None
+    try:
+        return {s: sum(1 for p in base.glob(f"*/*/*_{s}needauth.*") if p.is_file())
+                for s in WAITING_STAGES}
+    except OSError:
+        return None
+
+
+def stamp_waiting(text, counts):
+    """`text` with exactly one `WAITING:` line, under SESSION."""
+    line = ("WAITING: UNKNOWN (images/ unreadable)" if counts is None else
+            f"WAITING: {sum(counts.values())} needauth files on disk ("
+            + ", ".join(f"{k} {v}" for k, v in counts.items()) + ")")
+    body = WAITING_LINE.sub("", text)
+    m = SESSION_LINE.search(body)
+    if m:
+        end = m.end()
+        return body[:end] + "\n" + line + body[end:]
+    return line + "\n" + body
+
+
 def compose_handoff(text, engine=None):
     """The hand-off with its "Operator asks" block rendered FROM the task engine.
 
@@ -362,6 +394,7 @@ def main(argv=None):
         previous = ""
     owed = owed_count()
     text = stamp_kit(stamp_batch(stamp_session(text, previous), read_batch()), kit_version())
+    text = stamp_waiting(text, waiting_counts())
     text = compose_handoff(stamp_answers_owed(text, owed))
     try:
         written = write_handoff(text)
