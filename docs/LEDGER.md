@@ -31,6 +31,23 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+433. DONE **2026-12-20 (desktop approve/reject check: shortcuts work, repeats are the next stage; end-of-stage popup fixed; right-click Approve/Reject retired; commit in this entry's commit).**
+   ASK (operator): "are the approve and reject shortcuts on the desktop working? I've seen repeated images that I just
+   approved, and the right-click context menu for approve or reject isn't needed".
+   READ (clean stage, 17:23-17:45 local): 305 clicks, all approve / kind=waiting / action=approve, 0 rejects, 0 none,
+   0 refused, 0 errors; click to applied median 0.009 s, click to next picture median 1 s (log 1 s resolution), max 2 s;
+   312 review picks, 312 distinct, 0 slug+stage shown again after its approval, 0 slugs decided twice, every row's
+   slug = the picture on screen. Repeats: 310 of 312 shown clean candidates are byte-identical to the first-pass image
+   approved earlier today (same picture, next stage), 2 differ (0.25 / 0.81 pct of pixels). The only same-stage repeat
+   today: 16:14 local, end of the first-pass queue before 5e43e9b (3 no-op clicks on the last picture).
+   FIX (tools/lw_wallpaper_rotate.py drain_queue): approving the last picture of a stage set the black screen but
+   returned "decision recorded, advance failed" (popup); decision-only mode now treats (0, no pick) as stage done.
+   MENU: LWApproveWallpaper / LWRejectWallpaper dropped from MENU; RETIRED_MENU keys are deleted by install and
+   uninstall and are drift for --check. Desktop .lnk shortcuts unchanged (approve-current / reject-current).
+   TESTS: tests/test_lw_wallpaper_review_mode.py::test_approving_the_last_picture_of_the_stage_goes_black_without_a_popup,
+   tests/test_lw_shortcut_advance.py::test_install_removes_the_retired_approve_reject_menu_keys (+2 updated).
+   No approval lost, none re-applied; no image decided by this work.
+
 432. DONE **2026-12-20 (decision-only wallpaper mode works one stage at a time; commit in this entry's commit).**
    ORDER (operator): "in the future we do it by stages; reorient the image to pre-cleaning for this set of images;
    and when we run out, to a black screen or something noticeable, we can do the cleaning audit".

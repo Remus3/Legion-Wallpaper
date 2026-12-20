@@ -207,7 +207,8 @@ python "<repo>\tools\lw_wallpaper_rotate.py" install-shortcuts
 ```
 
 The two desktop shortcuts (`LW approve wallpaper`, `LW reject wallpaper`) and the
-desktop right-click entries Approve / Reject / Previous / Next wallpaper
+desktop right-click entries Previous / Next wallpaper and Decision-only (Approve / Reject
+right-click entries retired 2026-12-20, LEDGER 433: `install-menu` deletes them)
 (`lw_wallpaper_rotate.py install-menu [--check | --uninstall]`, per-user keys under
 `HKCU\Software\Classes\DesktopBackground\Shell\LW*`) are described in LEDGER 429.
 A click decides the picture that was on screen when it was clicked (path + sha256),

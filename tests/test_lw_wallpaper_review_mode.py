@@ -303,3 +303,29 @@ def test_tick_on_an_empty_stage_pops_no_notice(desk, monkeypatch, capsys):
     rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="last")
     assert rot.main(["tick"]) == 0  # _notify raises if called
     assert rot.main(["next", "--notify"]) == 0
+
+
+def test_approving_the_last_picture_of_the_stage_goes_black_without_a_popup(desk):
+    # Operator 2026-12-20: the last click of a stage reported "decision
+    # recorded, advance failed" although the black screen was set.
+    desk.cfg["sync_library"] = True
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="clean")
+    cb = desk.waiting["cb"]
+    cb.rename(cb.with_name("cb_cleandone.png"))
+    assert rot.tick(desk.cfg, set_wallpaper_fn=desk.rec) == (0, "ca_cleanneedauth.png")
+
+    def pipeline(argv):
+        assert argv[2:4] == ["approve", "ca"]
+        ca = desk.waiting["ca"]
+        ca.rename(ca.with_name("ca_cleandone.png"))
+        return 0
+    synced = []
+    code, msg = rot.decide_current(
+        desk.cfg, "approve", images_dir=desk.images,
+        shown_fn=lambda: str(desk.pics / "ca_cleanneedauth.png"),
+        pipeline_fn=pipeline, set_wallpaper_fn=desk.rec,
+        sync_fn=lambda *a, **k: synced.append(1))
+    assert (code, msg) == (0, "")
+    assert desk.rec.calls[-1] == _black(desk).name
+    assert rot.load_review_mode(desk.cfg)["empty"] is True
+    assert synced  # the decided picture's root copy is still retired

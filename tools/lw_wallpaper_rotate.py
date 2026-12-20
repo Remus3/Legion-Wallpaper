@@ -1285,7 +1285,10 @@ def drain_queue(config, images_dir=None, pipeline_fn=None, set_wallpaper_fn=None
         code, pick = _forward_locked(
             config, rng=rng, set_wallpaper_fn=set_wallpaper_fn,
             avoid=_same_picture(_source_dir(config), done, slugs))
-        if code != 0 or pick is None:
+        # In decision-only mode an empty stage is not a failure: the black
+        # "stage done" screen is on (code 0, no pick).
+        stage_done = code == 0 and pick is None and review_mode_on(config)
+        if not stage_done and (code != 0 or pick is None):
             _log(f"advance after {len(done)} decision(s) failed rc {code}")
             failures.append(f"decision recorded, advance failed: "
                             f"{', '.join(s or r['name'] for s, r in zip(slugs, done, strict=True))} (see logs)")
@@ -1434,15 +1437,17 @@ def install_shortcuts(runner=None) -> int:
 # HKCU\Software\Classes\DesktopBackground\Shell\<key>: per user, no admin.
 # Not "Next desktop background": that is Windows' own slideshow entry.
 MENU_BASE = r"Software\Classes\DesktopBackground\Shell"
-MENU = {"LWApproveWallpaper": ("Approve wallpaper", "approve-current", "imageres.dll,232"),
-        "LWRejectWallpaper": ("Reject wallpaper", "reject-current", "imageres.dll,229"),
-        "LWPreviousWallpaper": ("Previous wallpaper", "previous", "imageres.dll,255"),
+# Approve / Reject are the two desktop shortcuts only (operator 2026-12-20:
+# "the right-click context menu for approve or reject isn't needed").
+MENU = {"LWPreviousWallpaper": ("Previous wallpaper", "previous", "imageres.dll,255"),
         "LWNextWallpaper": ("Next wallpaper", "next", "imageres.dll,280"),
         # The label is rewritten with the mode, stage and count (review_label).
         "LWReviewMode": ("Decision-only wallpapers: off", "review-mode toggle",
                          "imageres.dll,76"),
         "LWReviewNextStage": ("Decision-only: next stage", "review-mode next-stage",
                               "imageres.dll,76")}
+# Keys an older install wrote: install deletes them, check calls them drift.
+RETIRED_MENU = ("LWApproveWallpaper", "LWRejectWallpaper")
 
 
 def menu_command(cmd, pythonw=None, script=None) -> str:
@@ -1492,20 +1497,27 @@ class WinregHive:
 
 def install_menu(mode="install", hive=None, pythonw=None, script=None,
                  review_text=None) -> int:
-    # Approve / Reject run the same command as the two desktop shortcuts.
     """install (idempotent), uninstall, or check. 0 = in the wanted state."""
     hive = hive or WinregHive()
     want = menu_values(pythonw, script, review_text)
-    if mode == "uninstall":
-        for sub in sorted(want, key=len, reverse=True):  # command keys first
+
+    def drop(subs):
+        for sub in sorted(subs, key=len, reverse=True):  # command keys first
             hive.delete(f"{MENU_BASE}\\{sub}")
+    retired = [s for k in RETIRED_MENU for s in (k + "\\command", k)]
+    if mode == "uninstall":
+        drop(list(want) + retired)
         print("install-menu: removed " + ", ".join(MENU))
         return 0
     drift = [f"{sub}:{name or '(Default)'}" for sub, values in want.items()
              for name, data in values.items() if hive.get(f"{MENU_BASE}\\{sub}", name) != data]
+    drift += [f"{k}:retired" for k in RETIRED_MENU
+              if hive.get(f"{MENU_BASE}\\{k}", "MUIVerb") is not None
+              or hive.get(f"{MENU_BASE}\\{k}\\command", "") is not None]
     if mode == "check":
         print("install-menu: " + ("ok" if not drift else "drift " + ", ".join(drift)))
         return 0 if not drift else 1
+    drop(retired)
     for sub, values in want.items():
         for name, data in values.items():
             hive.set(f"{MENU_BASE}\\{sub}", name, data)

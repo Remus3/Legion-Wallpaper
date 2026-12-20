@@ -656,23 +656,43 @@ def test_menu_install_check_uninstall_on_a_fake_hive(capsys):
     assert rot.install_menu("check", hive, PYW, SCRIPT) == 0
     base = rot.MENU_BASE
     labels = {hive.get(f"{base}\\{k}", "MUIVerb") for k in rot.MENU}
-    assert labels == {"Approve wallpaper", "Reject wallpaper", "Previous wallpaper",
-                      "Next wallpaper", "Decision-only wallpapers: off",
-                      "Decision-only: next stage"}
+    assert labels == {"Previous wallpaper", "Next wallpaper",
+                      "Decision-only wallpapers: off", "Decision-only: next stage"}
     assert "Next desktop background" not in labels  # Windows' own entry
-    assert hive.get(f"{base}\\LWApproveWallpaper\\command", "") == \
-        rot.menu_command("approve-current", PYW, SCRIPT)
-    assert hive.get(f"{base}\\LWRejectWallpaper\\command", "") == \
-        rot.menu_command("reject-current", PYW, SCRIPT)
+    assert hive.get(f"{base}\\LWNextWallpaper\\command", "") == \
+        rot.menu_command("next", PYW, SCRIPT)
     assert all(hive.get(f"{base}\\{k}", "Icon") for k in rot.MENU)
     assert rot.install_menu("uninstall", hive, PYW, SCRIPT) == 0
     assert hive.keys == {}
     assert rot.install_menu("check", hive, PYW, SCRIPT) == 1
 
 
-def test_menu_and_shortcuts_run_the_same_decision_commands():
+def test_decisions_are_desktop_shortcuts_only_not_menu_entries():
+    # Operator 2026-12-20: "the right-click context menu for approve or
+    # reject isn't needed"; the two desktop shortcuts stay.
     menu = {cmd for _, cmd, _ in rot.MENU.values()}
-    assert set(rot.SHORTCUTS.values()) <= menu
+    assert set(rot.SHORTCUTS.values()) == {"approve-current", "reject-current"}
+    assert not set(rot.SHORTCUTS.values()) & menu
+
+
+def test_install_removes_the_retired_approve_reject_menu_keys(capsys):
+    hive = FakeHive()
+    base = rot.MENU_BASE
+    for key, cmd in (("LWApproveWallpaper", "approve-current"),
+                     ("LWRejectWallpaper", "reject-current")):
+        hive.set(f"{base}\\{key}", "MUIVerb", key)
+        hive.set(f"{base}\\{key}\\command", "", rot.menu_command(cmd, PYW, SCRIPT))
+    assert rot.install_menu("install", hive, PYW, SCRIPT) == 0
+    assert rot.install_menu("check", hive, PYW, SCRIPT) == 0
+    assert not any(k.startswith((f"{base}\\LWApprove", f"{base}\\LWReject"))
+                   for k in hive.keys)
+    # a retired key that comes back is drift
+    hive.set(f"{base}\\LWRejectWallpaper", "MUIVerb", "Reject wallpaper")
+    capsys.readouterr()
+    assert rot.install_menu("check", hive, PYW, SCRIPT) == 1
+    assert "LWRejectWallpaper" in capsys.readouterr().out
+    assert rot.install_menu("uninstall", hive, PYW, SCRIPT) == 0
+    assert hive.keys == {}
 
 
 # -------------------------------------------------------------- the message box
