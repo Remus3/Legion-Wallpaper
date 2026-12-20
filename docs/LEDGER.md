@@ -31,6 +31,19 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+428. DONE **2026-12-20 (lane landing: lane-land-integration fast-forwarded onto main at e700058).**
+   - Landed: lane/pipeline-build-20261212 (0de7638, eye-check census, patch-equal to ab00b65) and
+     lane/pipeline-build-20261219 (c9f999a, intake refusals on disk, patch-equal to bd269cb), plus de967eb with 3 defect
+     fixes found in review (census check_failed row instead of abort; a run that checked nothing exits 1 and writes no
+     report; hash-equal refusal names its slug in intake_refusals.jsonl), tests written first and seen red.
+   - Not landed: lane/pipeline-build-20261205 (5028f24 band guard), superseded by 2c4fd32 (LEDGER 408).
+   - Verifier ruled LAND: full suite 5066 passed, 21 skipped, 1 failed; the one failure
+     (test_launch_loop_direct_launch.py::test_the_script_is_ascii_and_lf) was a CRLF working copy in the integration
+     worktree only: e700058:ops/loop/launch_loop.ps1 sha256 7e0f677a...f917b equals fa84916's, 6531 bytes, no CR, ASCII.
+   - Main fast-forwarded fa84916 -> e700058 (no new merge commit; via fleet_gitlock). Read back in the main checkout:
+     test_launch_loop_direct_launch.py + test_lw_eye_census.py + test_lw_pipeline*.py 189 passed.
+   - Lane branch refs and the lane-0 worktree kept. Reverse if: a landed commit is reverted on main.
+
 427. DONE **2026-12-20 (MAIN ORDER 2026-12-19-2046 FLEET-KIT v39 cumulative adopted; nightly Maint-KitRollout run).**
    Note sha256 3090ccda8d446cc88be1cb61cd397ae78fdb30de3daa02372c2db46f3f47fe53 (13217 bytes), verify_main MATCH.
    Vendored 25 files + MANIFEST.json byte-for-byte from the bundle (9 changed); MANIFEST sha256 5ab033e6...9bd013
