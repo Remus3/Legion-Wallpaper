@@ -31,6 +31,20 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+427. DONE **2026-12-20 (MAIN ORDER 2026-12-19-2046 FLEET-KIT v39 cumulative adopted; nightly Maint-KitRollout run).**
+   Note sha256 3090ccda8d446cc88be1cb61cd397ae78fdb30de3daa02372c2db46f3f47fe53 (13217 bytes), verify_main MATCH.
+   Vendored 25 files + MANIFEST.json byte-for-byte from the bundle (9 changed); MANIFEST sha256 5ab033e6...9bd013
+   equals section 1; all 25 re-hashed, 0 mismatches. conformance() == [] (KIT_VERSION 39); FLEET-COMMON.md unchanged.
+   KIT_VERSION pins 38 -> 39 in tests/test_fleet_kit_conformance.py, tests/test_headless_env.py,
+   tests/test_promise_probe_fleet_kit.py, tools/lw_promise_probes.py; hand-off KIT line v39. No other section 5 shape
+   turned red. Section 7 LW: KIT-PUBLIC-GIT closed - tools/lw_inbox_responder.py _bundle_at_kit_commit now calls
+   fleet_headless.verify_kit_commit(main_outbox, commit, hashes, kit_dir="fleet-kit") and keeps LW's own
+   listed-hash check (bundle_verified on the v39 bundle read back True); GATE-FIFO-WATCH closed - v39 suite-gate
+   diff re-read once (exclusive budget only). Gated suite (fleet_suite_gate --deadline 1797763500,
+   tools/lw_suite.py -q): rc 0, 4842 passed 18 skipped (parallel) + 211 passed 2 skipped (serial). Restart: no
+   rotator / lane loop process running; responder ticks load v39 fresh. Prior push CI (dc9cdab): ci success.
+   ANSWER (HOP 2): moon_sync_outbox/2026-12-20-0430-from-LW-ANSWER-to-MAIN-kit-v39-adopted.md.
+
 426. DONE **2026-12-19 (MAIN DRIVE s93: SOURCE-UPGRADES, purchased re-sources, reopen archive fix 69a60a9).**
    reopen --source unlinked the carried _initial unchecked (6 of 25 live slugs had no backup copy); it now archives
    those bytes to Image Backup first (TDD, tests/test_lw_pipeline_reopen.py). 25 SOURCE_UPGRADE copies (art match

@@ -874,22 +874,19 @@ def _bundle_at_kit_commit(bundle: Path, note_path: Path) -> bool:
     """True only when every bundle file is listed in the note with its sha256 and
     is byte-identical to MAIN's <fleet-kit>/<file> at KIT-COMMIT, the file sets
     are equal, and KIT-COMMIT is an ancestor of (or is) MAIN's HEAD. Git runs
-    through the kit's provenance primitive (fleet_headless._git: replace refs
-    off, no console window); any error = False (fail closed)."""
+    through the kit's public helper (fleet_headless.verify_kit_commit, v39
+    KIT-PUBLIC-GIT); LW keeps its own check that each bundle file's hash equals
+    the note's listed hash. Any error = False (fail closed)."""
     k = lw_headless_env.kit
     try:
         commit, listed = _note_kit_section(note_path.read_text(encoding="utf-8"))
         files = sorted(f for f in bundle.iterdir() if f.is_file())
         if commit is None or not files or sorted(f.name for f in files) != sorted(listed):
             return False
-        top = Path(k._git(main_outbox(), "rev-parse", "--show-toplevel")
-                   .decode("utf-8").strip())
-        k._git(top, "merge-base", "--is-ancestor", commit, "HEAD")
-        for f in files:
-            want = hashlib.sha256(f.read_bytes()).hexdigest()
-            blob = k._git(top, "cat-file", "blob", f"{commit}:{MAIN_KIT_DIR}/{f.name}")
-            if listed[f.name] != want or hashlib.sha256(blob).hexdigest() != want:
-                return False
+        hashes = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
+        if any(listed[n] != h for n, h in hashes.items()):
+            return False
+        return bool(k.verify_kit_commit(main_outbox(), commit, hashes, kit_dir=MAIN_KIT_DIR))
     except (OSError, ValueError, KeyError, TypeError, AttributeError,
             subprocess.SubprocessError):
         return False
