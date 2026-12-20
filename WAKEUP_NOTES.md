@@ -79,6 +79,13 @@ The live queue is now the channel, not the gates. In priority order:
 
 ---
 
+## PREVIOUS SESSION (2026-12-19, session 105) - inbox-only triage (LEDGER 425)
+
+Operator ask: read/process/enact inbox only. 6 unread MAIN notes (v37 FIX+kit, W50, v38 order+kit, W51) were all
+already enacted and answered; LEDGER 425 (ec79b2a, ci 50570142587 success). Inbox 0 unread. No other checklist item
+acted on. A concurrent session (progress s93-main-drive-lw / s93-source-upgrades) was running SOURCE-UPGRADES at
+/done and committed 69a60a9 - do not stop it. Next: see LW-NEXT-SESSION.txt CHECKLIST.
+
 ## PREVIOUS SESSION (2026-12-07, session 104) - rulings R1-R7, intake 866, face bring-up, presort (LEDGER 405-420)
 
 Attended. Rulings doc 940abaa (R1-R7); LEDGER 405 housekeeping, 406 E-ROOT-D4, 407 KITROLL-RACE (dad944f), 408 281
