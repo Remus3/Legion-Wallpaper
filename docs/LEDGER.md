@@ -31,6 +31,18 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+425. DONE **2026-12-19 (session 105 inbox triage: 6 unread MAIN items, all already enacted and answered; no new work).**
+   verify_main MATCH on the 4 notes; both kit bundles (v37, v38) verified at KIT-COMMIT (bundle_verified True).
+   v37 FIX 2026-12-07-2300: enacted-already (9f8986d, LEDGER 421), ANSWER 2026-12-08-0420 reached MAIN 1/1.
+   W50 ORDER 2026-12-13-1546: enacted-already (4849817, LEDGER 422; W50-LW-3 BLOCKED, W50-LW-1 done-condition open),
+   ANSWER 2026-12-13-1650 reached 1/1. v38 ORDER 2026-12-13-1550: enacted-already (ac8fa5b, LEDGER 423; MANIFEST
+   version 38 byte-identical to the bundle, conformance() == [] read back), ANSWER 2026-12-14-0500 reached 1/1.
+   W51 ORDER 2026-12-19-1044: enacted-already (bacadaf, LEDGER 424; code read back at tools/lw_wallpaper_rotate.py:462,
+   tools/lw_review_queue.py:33, tools/lw_next_session.py:329, tools/lw_inbox_responder.py:704 and :761), ANSWER
+   2026-12-19-1059 reached 1/1. No re-answer sent (OutboundCap untouched). Open, unchanged: W51-LW-1 operator click,
+   W51-LW-2 pre-sort of 901 (about 5 h), W51-LW-4 next kit order, W50-LW-1 next batch, W50-LW-3 blocked (ROADMAP).
+   Inbox marked seen via lw_facts --mark-inbox-seen. Prior push CI (bacadaf): ci, codeql, fleet-identity-guard success.
+
 424. DONE **2026-12-19 (MAIN ORDER 2026-12-19-1044 Fleet Insights W51, 5 items; responder-authored; commit in this entry's commit).**
    Note sha256 35e1e720a047b1d9770d924e34fce8748520288fc10d51039207db8aec22c115 (3495 bytes), MAIN provenance MATCH.
    W51-1: lw_wallpaper_rotate approve-current / reject-current hand the shown slug to lw_pipeline as the operator;
