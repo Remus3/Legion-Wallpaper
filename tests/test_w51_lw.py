@@ -42,6 +42,7 @@ def desk(tmp_path, monkeypatch):
     root.mkdir()
     shown = root / "ahri_firstneedauth.png"
     shown.write_bytes(b"out")
+    (root / "next.png").write_bytes(b"next")
     state = rot.default_state(str(root))
     state.update(last_shown=shown.name, deck=[shown.name], cursor=1,
                  last_tick_utc=(NOW - timedelta(seconds=60)).isoformat())
@@ -51,6 +52,7 @@ def desk(tmp_path, monkeypatch):
     def decide(verb, **kw):
         kw.setdefault("shown_fn", lambda: str(shown))
         kw.setdefault("now", NOW)
+        kw.setdefault("set_wallpaper_fn", lambda path: True)
         return rot.decide_current(cfg, verb, images_dir=images, **kw)
     return SimpleNamespace(tmp=tmp_path, images=images, shown=shown, decide=decide)
 
@@ -70,7 +72,7 @@ def _presort_record(desk, bucket):
 def test_one_click_writes_an_operator_line_and_a_pair(desk, verb, op, decision, bucket):
     out = _presort_record(desk, bucket)
     code, message = desk.decide(verb)
-    assert code == 0 and "ahri" in message
+    assert (code, message) == (0, "")  # a click that worked is silent
     log = (desk.tmp / "PIPELINE_LOG.md").read_text(encoding="ascii")
     assert f"| ahri | {pl.APPROVE_OP['first'] if verb == 'approve' else op} |" in log
     assert "actor=operator" in log
@@ -81,8 +83,7 @@ def test_one_click_writes_an_operator_line_and_a_pair(desk, verb, op, decision, 
 
 def test_a_second_click_decides_nothing(desk):
     assert desk.decide("approve")[0] == 0
-    code, message = desk.decide("approve")
-    assert code == 2 and "already decided" in message
+    assert desk.decide("approve", pipeline_fn=_never)[0] == 0  # already done: no-op
 
 
 def _never(argv):
@@ -94,20 +95,22 @@ def test_refused_when_the_screen_shows_something_else(desk):
         assert desk.decide("approve", shown_fn=lambda s=screen: s, pipeline_fn=_never)[0] == 2
 
 
-def test_refused_right_after_a_rotation(desk):
-    now = NOW - timedelta(seconds=58)
-    code, message = desk.decide("approve", now=now, pipeline_fn=_never)
-    assert code == 2 and "just changed" in message
+def test_a_click_right_after_a_rotation_still_decides(desk):
+    """Operator order 2026-12-20: no wait timer refuses a click any more."""
+    assert desk.decide("approve", now=NOW - timedelta(seconds=58))[0] == 0
 
 
 def test_refused_when_the_shown_bytes_are_stale(desk):
     desk.shown.write_bytes(b"older")
-    assert desk.decide("reject", pipeline_fn=_never)[0] == 2
+    assert desk.decide("reject", pipeline_fn=_never)[0] != 0
 
 
-def test_refused_when_the_picture_is_not_a_needauth(tmp_path):
-    slug, why = rot.waiting_slug(tmp_path / "ahri_cleandone.png", tmp_path)
-    assert slug is None and "not waiting" in why
+def test_a_picture_that_is_not_a_needauth_is_not_waiting(tmp_path):
+    (tmp_path / "4.Cleaning Done" / "ahri").mkdir(parents=True)
+    shown = tmp_path / "ahri_cleandone.png"
+    shown.write_bytes(b"c")
+    (tmp_path / "4.Cleaning Done" / "ahri" / shown.name).write_bytes(b"c")
+    assert rot.classify_shown(shown.name, pl.sha256_file(shown), tmp_path)[0] == "library"
 
 
 def test_shortcuts_run_both_commands_without_a_console():

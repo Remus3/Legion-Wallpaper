@@ -206,6 +206,20 @@ python "<repo>\tools\lw_wallpaper_rotate.py" uninstall
 python "<repo>\tools\lw_wallpaper_rotate.py" install-shortcuts
 ```
 
+The two desktop shortcuts (`LW approve wallpaper`, `LW reject wallpaper`) and the
+desktop right-click entries Approve / Reject / Previous / Next wallpaper
+(`lw_wallpaper_rotate.py install-menu [--check | --uninstall]`, per-user keys under
+`HKCU\Software\Classes\DesktopBackground\Shell\LW*`) are described in LEDGER 429.
+A click decides the picture that was on screen when it was clicked (path + sha256),
+clicks queue and are worked in order under the rotation lock, and the desktop then
+advances once; success is silent, a failure opens one message box. Approve on a
+picture that is not waiting only advances. Reject on one sends its work back with
+`lw_pipeline reject-shown` (held off the rotation until a new submit), or moves a
+stale copy or the operator's own file into `_rejected\` under the wallpaper folder.
+Every decision is in `ops/runtime/wallpaper_decisions.jsonl`, and
+`python tools/lw_wallpaper_rotate.py undo <slug|last>` puts the newest one back
+exactly (hard-linked "before" copies under `images\_undo\`).
+
 It writes a Task Scheduler XML (`ops/runtime/lw_wallpaper_task.xml`) and
 feeds it to `schtasks /Create /XML`, because bare flags cannot express the
 trigger - `/RI` is rejected for `/SC ONLOGON`. Note that a `LogonTrigger`'s

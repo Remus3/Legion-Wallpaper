@@ -35,6 +35,9 @@ Recycle Bin only when its bytes also live in the slug's pipeline or
 no library slug (the operator's own) are never touched. The LW-Wallpaper tick
 runs it (`sync_library` in tools/lw_wallpaper_config.json) with a per-tick copy
 limit, so new pipeline output reaches the rotation without a manual step.
+A slug the operator rejected from the desktop while nothing was waiting (a
+REJECT transition with params.hold) is HELD: no version of it is copied, and its
+root copies are retired, until a new candidate is submitted.
 
 Usage:
   python tools/lw_wallpaper_sync.py [--apply] [--images DIR] [--root DIR]
@@ -44,6 +47,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -171,24 +175,63 @@ def plan_sync(done_dir: Path, root: Path, phash=default_phash) -> Plan:
 
 # ------------------------------------------------------------- library mode
 
-def best_versions(images_dir: Path, exts=WALLPAPER_EXTS) -> dict:
-    """slug -> path of its best available wallpaper file. Reads only."""
+def best_in(folder: Path, exts=WALLPAPER_EXTS):
+    """The best wallpaper file of one slug folder, or None. Reads only."""
+    files = {f.stem.lower(): f for f in folder.iterdir()
+             if f.is_file() and f.suffix.lower() in exts}
+    for art in ARTIFACT_RANK:
+        hit = files.get(f"{folder.name}_{art}".lower())
+        if hit is not None:
+            return hit
+    return None
+
+
+def is_held(best: Path) -> bool:
+    """True when the operator's desktop reject keeps this slug off the rotation.
+
+    Held from the REJECT (params.hold) until a later SUBMIT; after that, only
+    the exact bytes that were rejected stay out (they come back as the stage
+    _initial when the new candidate is rejected too). A needauth is never held.
+    """
+    if best.stem.lower().endswith("needauth"):
+        return False
+    try:
+        raw = (best.parent / "manifest.json").read_text(encoding="utf-8")
+        if '"hold"' not in raw:  # the common case: one small read, no hashing
+            return False
+        steps = json.loads(raw).get("transitions") or []
+    except (OSError, ValueError, AttributeError):
+        return False
+    holds = [i for i, t in enumerate(steps)
+             if t.get("op") == "REJECT" and (t.get("params") or {}).get("hold")]
+    if not holds:
+        return False
+    if not any(t.get("op") == "SUBMIT" for t in steps[holds[-1] + 1:]):
+        return True
+    return _sha(best) in {steps[i].get("sha256_in") for i in holds}
+
+
+def best_versions(images_dir: Path, exts=WALLPAPER_EXTS, held=None) -> dict:
+    """slug -> path of its best available wallpaper file. Reads only.
+
+    A held slug (is_held) is left out; `held`, when given, collects the names."""
     images_dir = Path(images_dir)
     best = {}
+    held = set() if held is None else held
     for stage in LIBRARY_STAGES:
         stage_dir = images_dir / stage
         if not stage_dir.is_dir():
             continue
         for d in sorted(stage_dir.iterdir()):
-            if not d.is_dir() or d.name in best:
+            if not d.is_dir() or d.name in best or d.name in held:
                 continue
-            files = {f.stem.lower(): f for f in d.iterdir()
-                     if f.is_file() and f.suffix.lower() in exts}
-            for art in ARTIFACT_RANK:
-                hit = files.get(f"{d.name}_{art}".lower())
-                if hit is not None:
-                    best[d.name] = hit
-                    break
+            hit = best_in(d, exts)
+            if hit is None:
+                continue
+            if is_held(hit):
+                held.add(d.name)
+            else:
+                best[d.name] = hit
     return best
 
 
@@ -223,16 +266,20 @@ def plan_library(images_dir: Path, root: Path, limit=None) -> Plan:
     root file that names no library slug. `limit` caps the copies; a slug
     past it is deferred whole (nothing of it retired)."""
     plan = Plan()
-    targets = best_versions(images_dir)
+    held = set()
+    targets = best_versions(images_dir, held=held)
     root = Path(root)
-    ref_slugs = {("ref_" + s.replace("-", "_")).lower(): s for s in targets}
+    ref_slugs = {("ref_" + s.replace("-", "_")).lower(): s for s in {*targets, *held}}
     by_slug = {}
     root_by_name = {}
     for p in _images(root):
         root_by_name[p.name.lower()] = p
         slug = _root_slug(p, ref_slugs)
-        if slug in targets:
+        if slug in targets or slug in held:
             by_slug.setdefault(slug, []).append(p)
+    for slug in sorted(held):
+        for p in by_slug.get(slug, []):
+            (plan.recycle if _bytes_elsewhere(p, slug, images_dir) else plan.kept).append(p)
     for slug in sorted(targets):
         src = targets[slug]
         dest = root_by_name.get(src.name.lower())

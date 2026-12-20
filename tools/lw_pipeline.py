@@ -1629,6 +1629,99 @@ def cmd_reject(ctx, slug, note, stage_flag):
     return 0
 
 
+def _backup_file_by_sha(backup, *shas):
+    """The backup file holding the first of `shas` that is there, else None."""
+    if not backup.is_dir():
+        return None
+    by_sha = {sha256_file(p): p for p in sorted(backup.iterdir())
+              if p.is_file() and p.suffix.lower() in IMAGE_EXTS}
+    return next((by_sha[s] for s in shas if s in by_sha), None)
+
+
+def cmd_reject_shown(ctx, slug, name, note):
+    """The operator rejects a picture that is NOT waiting for approval.
+
+    The work that made the picture is sent back to be redone:
+      _<stage>done     reopen to that stage (_lastdone: the T7r demotion)
+      _<stage>initial  the previous stage's output, so reopen to that stage
+      _firstinitial    the source itself: nothing moves, it waits where it is
+    Every file the reopen would drop is archived into 9.Image Backup first
+    (hash-verified, `.N` names, nothing overwritten), and a target _initial the
+    folder lacks is restored from there; with neither, it refuses unchanged.
+    The REJECT transition carries params.hold, which keeps the slug off the
+    desktop rotation until a new candidate is submitted.
+    """
+    folders = slug_folders(ctx, slug, include_backup=False)
+    if len(folders) != 1:
+        raise PipelineError(
+            f"reject-shown: {slug} is in {len(folders)} stage folders, need 1", code=2)
+    folder = folders[0]
+    shown = folder / name
+    m = parse_milestone(name)
+    if not m or m["slug"] != slug or m["phase"] not in ("initial", "done") \
+            or Path(name).name != name:
+        raise PipelineError(
+            f"reject-shown: {name} is not a finished or initial picture of {slug}", code=2)
+    if not shown.is_file():
+        raise PipelineError(f"reject-shown: {ctx.rel(shown)} not found", code=2)
+    man = load_manifest(folder)
+    if man is None:
+        raise PipelineError(f"reject-shown: {slug} has no readable manifest", code=2)
+    if (folder / ".lw.lock").exists():
+        raise PipelineError(f"reject-shown: {slug} has a stage lock held", code=2)
+    sha = sha256_file(shown)
+    ordinal = STAGES.index(m["stage"])
+    if m["phase"] == "initial":
+        ordinal -= 1
+
+    if name == milestone_name(slug, "last", "done") \
+            and folder.parent.name == DONE_DIR["last"]:
+        _end_review_reject(ctx, slug, note)
+    elif ordinal >= 0:
+        to_stage = STAGES[ordinal]
+        backup = ctx.root / BACKUP / slug
+        source = None
+        if not any((p := parse_milestone(f.name)) and p["phase"] == "initial"
+                   and p["stage"] == to_stage for f in folder.iterdir()):
+            wanted = [_expected_hashes([folder]).get((slug, to_stage, "initial", None))]
+            if to_stage == "first":
+                wanted.append(man.get("original_sha256"))
+            source = _backup_file_by_sha(backup, *wanted)
+            if source is None:
+                raise PipelineError(
+                    f"reject-shown: {slug} has no _{to_stage}initial to go back to",
+                    code=3)
+        ops = Ops(ctx.dry)
+        ops.mkdir(backup)
+        kept = {sha256_file(p) for p in backup.iterdir() if p.is_file()} \
+            if backup.is_dir() else set()
+        for p in _stale_after(folder, slug, to_stage):
+            if sha256_file(p) not in kept:
+                kept.add(ops.safe_copy(p, backup, next_archive_slot(backup, p.name).name))
+        cmd_reopen(ctx, slug, to_stage, source, None, True)
+    if ctx.dry:
+        return 0
+
+    stage, folder = find_scratch(ctx, slug)
+    lock = acquire_lock(folder, ctx.dry)
+    try:
+        man = load_manifest(folder)
+        params = {"hold": True, "shown": name}
+        last = man["transitions"][-1] if man["transitions"] else {}
+        if last.get("op") == "REJECT" and m["stage"] == "last" and m["phase"] == "done":
+            last["params"] = params  # _end_review_reject already recorded it
+        else:
+            add_transition(man, "REJECT", src=name, dst=ctx.rel(folder),
+                           sha_in=sha, sha_out=sha, note=note, params=params)
+        Ops(ctx.dry).write_json(folder / "manifest.json", man)
+        ctx.log(slug, "REJECT", SCRATCH_DIR[stage], SCRATCH_DIR[stage], sha[:12],
+                note=f"{note or '-'}; {name} held off the rotation until a new submit")
+    finally:
+        release_lock(lock)
+    refresh_state(ctx)
+    return 0
+
+
 def _end_review_reject(ctx, slug, note):
     """T7r: demote from 8.End Review back to 7.Last Scratch (operator-enabled)."""
     review = ctx.root / DONE_DIR["last"] / slug
@@ -2347,6 +2440,14 @@ def build_parser():
     s.add_argument("--stage", choices=["last"])
     s.add_argument("--dry-run", action="store_true")
 
+    s = sub.add_parser(
+        "reject-shown",
+        help="operator: reject a picture that is not waiting (reopen + hold)")
+    s.add_argument("slug")
+    s.add_argument("--file", required=True, help="milestone filename on screen")
+    s.add_argument("--note")
+    s.add_argument("--dry-run", action="store_true")
+
     s = sub.add_parser("finalize", help="T7: End Review pass -> 9.Image Backup")
     s.add_argument("slug")
     s.add_argument("--deliver", metavar="DIR")
@@ -2401,6 +2502,8 @@ def main(argv=None):
             return cmd_approve(ctx, args.slug, args.force, actor=args.actor)
         if args.cmd == "reject":
             return cmd_reject(ctx, args.slug, args.note, args.stage)
+        if args.cmd == "reject-shown":
+            return cmd_reject_shown(ctx, args.slug, args.file, args.note)
         if args.cmd == "finalize":
             return cmd_finalize(ctx, args.slug, args.deliver,
                                 args.rename_sequential, args.audit_json)

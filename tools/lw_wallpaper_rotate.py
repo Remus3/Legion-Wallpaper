@@ -26,14 +26,22 @@ Usage:
   lw_wallpaper_rotate.py reshuffle          force a new cycle now
   lw_wallpaper_rotate.py install            register the LW-Wallpaper task
   lw_wallpaper_rotate.py uninstall          remove the LW-Wallpaper task
-  lw_wallpaper_rotate.py approve-current    operator: approve the shown picture
-  lw_wallpaper_rotate.py reject-current     operator: reject the shown picture
+  lw_wallpaper_rotate.py approve-current    operator: approve what is shown, advance
+  lw_wallpaper_rotate.py reject-current     operator: reject what is shown, advance
   lw_wallpaper_rotate.py install-shortcuts  two desktop shortcuts for the above
+  lw_wallpaper_rotate.py next [--notify]    menu: the next wallpaper (no decision)
+  lw_wallpaper_rotate.py previous [--notify] menu: one back through what was shown
+  lw_wallpaper_rotate.py install-menu [--check | --uninstall]
+                                            desktop right-click Approve / Reject /
+                                            Previous / Next
+  lw_wallpaper_rotate.py undo <slug|last>   put the newest desktop decision back
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import ctypes
+import io
 import json
 import os
 import random
@@ -53,6 +61,7 @@ CONFIG_PATH = ROOT / "tools" / "lw_wallpaper_config.json"
 LOG_DIR = ROOT / "logs"  # module-level so tests can redirect it
 TASK_NAME = "LW-Wallpaper"
 STATE_VERSION = 1
+HISTORY_MAX = 100
 
 # Legion focus-steal rule: every subprocess authored in this repo passes
 # creationflags=CREATE_NO_WINDOW, or a console flashes every interval.
@@ -89,6 +98,11 @@ def _log(msg: str) -> None:
             fo.write(f"{stamp:%H:%M:%S} [lw_wallpaper_rotate] {msg}\n")
     except OSError:
         pass
+
+
+def _utc_now_ms() -> str:
+    """Millisecond stamp, so two changes in one second stay in order."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
 def _utc_now() -> str:
@@ -141,11 +155,22 @@ def reconcile_deck(deck, cursor, present, rng=None) -> list:
     return shown + owed
 
 
-def advance(deck, cursor, present, last_shown=None, rng=None):
+def _bring_forward(deck, cursor, avoid) -> bool:
+    """Swap the first owed image `avoid` does not match into deck[cursor]."""
+    for i in range(cursor, len(deck)):
+        if not avoid(deck[i]):
+            deck[cursor], deck[i] = deck[i], deck[cursor]
+            return True
+    return False
+
+
+def advance(deck, cursor, present, last_shown=None, rng=None, avoid=None):
     """Steps 2-4: reconcile, roll the cycle if exhausted, take one pick.
 
     Returns (deck, cursor, pick, started_new_cycle). The cursor comes back
     already advanced past the pick, so the caller only has to persist it.
+    `avoid(name)` names pictures that must not be next: another owed one is
+    swapped in, else a new cycle opens, else there is no pick.
     """
     rng = _rng(rng)
     if not present:
@@ -160,6 +185,11 @@ def advance(deck, cursor, present, last_shown=None, rng=None):
         deck = new_cycle_deck(present, last_shown=last_shown, rng=rng)
         cursor = 0
         started_new = True
+    if avoid is not None and not _bring_forward(deck, cursor, avoid):
+        deck = new_cycle_deck(present, last_shown=last_shown, rng=rng)
+        cursor, started_new = 0, True
+        if not _bring_forward(deck, cursor, avoid):
+            return deck, cursor, None, False
     return deck, cursor + 1, deck[cursor], started_new
 
 
@@ -175,6 +205,10 @@ def default_state(source_dir: str) -> dict:
         "last_shown": None,
         "cycle_started_utc": None,
         "last_tick_utc": None,
+        # [name, size] per applied picture, newest last; `back` is how many
+        # steps Previous has walked back from the newest (0 = live).
+        "history": [],
+        "back": 0,
     }
 
 
@@ -222,6 +256,14 @@ def load_state(path, source_dir: str = "") -> dict:
     for key in ("cycle_started_utc", "last_tick_utc"):
         value = data.get(key)
         state[key] = value if isinstance(value, str) else None
+    history = data.get("history")
+    if isinstance(history, list):
+        state["history"] = [[e[0], e[1]] for e in history
+                            if isinstance(e, list) and len(e) == 2
+                            and isinstance(e[0], str) and _is_int(e[1])][-HISTORY_MAX:]
+    back = data.get("back")
+    if _is_int(back) and 0 <= back < len(state["history"]):
+        state["back"] = back
     return state
 
 
@@ -337,8 +379,37 @@ def library_sync(source_dir) -> None:
              f"failed {res['failed']} kept {len(plan.kept)} deferred {plan.deferred}")
 
 
+def _run_sync(config, source_dir, sync_fn=None) -> None:
+    if not config.get("sync_library"):
+        return
+    try:
+        (sync_fn or library_sync)(source_dir)
+    except Exception as exc:  # noqa: BLE001 - a sync fault must never stop the rotation
+        _log(f"library sync failed: {type(exc).__name__}: {exc}")
+
+
 def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn=None):
     """Advance one image. Returns (exit_code, pick_or_None)."""
+    if dry_run:
+        return _tick_locked(config, dry_run=True, rng=rng)
+    try:
+        with _rotation_lock(config, TICK_LOCK_S):
+            if _queue_pending(config):
+                # A click that queued while the lock was busy: work it now,
+                # and its advance is this tick's.
+                code, _ = drain_queue(config, set_wallpaper_fn=set_wallpaper_fn,
+                                      sync_fn=sync_fn, rng=rng)
+                return code, load_state(_state_path(config)).get("last_shown")
+            return _tick_locked(config, rng=rng, set_wallpaper_fn=set_wallpaper_fn,
+                                sync_fn=sync_fn)
+    except _lock_busy():
+        _log("tick skipped: rotation lock busy")
+        return 1, None
+
+
+def _tick_locked(config, dry_run=False, rng=None, set_wallpaper_fn=None, sync_fn=None,
+                 sync=True, avoid=None):
+    """tick() for a caller that holds the rotation lock."""
     source_dir = _source_dir(config)
     state_path = Path(str(config.get("state_path") or DEFAULT_CONFIG["state_path"]))
     extensions = config.get("extensions") or DEFAULT_CONFIG["extensions"]
@@ -348,11 +419,8 @@ def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn
         print(f"tick: source directory not found - {source_dir}", file=sys.stderr)
         return 2, None
 
-    if config.get("sync_library") and not dry_run:
-        try:
-            (sync_fn or library_sync)(source_dir)
-        except Exception as exc:  # noqa: BLE001 - a sync fault must never stop the rotation
-            _log(f"library sync failed: {type(exc).__name__}: {exc}")
+    if sync and not dry_run:
+        _run_sync(config, source_dir, sync_fn)
 
     present = scan_source(source_dir, extensions)
     if not present:
@@ -364,7 +432,7 @@ def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn
     state["source_dir"] = str(source_dir)
     deck, cursor, pick, started_new = advance(
         state["deck"], state["cursor"], present,
-        last_shown=state.get("last_shown"), rng=rng,
+        last_shown=state.get("last_shown"), rng=rng, avoid=avoid,
     )
     if pick is None:
         return 0, None
@@ -383,7 +451,8 @@ def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn
     state["deck"] = deck
     state["cursor"] = cursor
     state["last_shown"] = pick
-    state["last_tick_utc"] = now
+    state["last_tick_utc"] = _utc_now_ms()
+    _remember(state, source_dir, pick)
     if started_new:
         state["cycle"] = int(state.get("cycle") or 0) + 1
         state["cycle_started_utc"] = now
@@ -397,6 +466,96 @@ def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn
               file=sys.stderr)
         return 1, pick
     return 0, pick
+
+
+def _remember(state, source_dir, name) -> None:
+    """A new picture from the deck: append it and leave any walk back."""
+    try:
+        size = (Path(source_dir) / name).stat().st_size
+    except OSError:
+        size = -1
+    state["history"] = (state.get("history") or [])[-(HISTORY_MAX - 1):] + [[name, size]]
+    state["back"] = 0
+
+
+def _still_valid(source_dir, entry) -> bool:
+    """A history entry is shown again only while its file is unchanged.
+
+    A decision, a stage move or a new source renames, retires or rewrites the
+    root copy, so a missing file or a changed size means "not this picture"."""
+    try:
+        return (Path(source_dir) / entry[0]).stat().st_size == entry[1]
+    except OSError:
+        return False
+
+
+def _step_history(config, state, direction, avoid=None, set_wallpaper_fn=None):
+    """Show the nearest valid history entry back (-1) or forward (+1).
+
+    Returns (code, pick): (0, None) when there is none, state untouched."""
+    source_dir = _source_dir(config)
+    history = state.get("history") or []
+    back = int(state.get("back") or 0)
+    current = state.get("last_shown")
+    while True:
+        back += 1 if direction < 0 else -1
+        if not 0 <= back < len(history):
+            return 0, None
+        name = history[-1 - back][0]
+        if name == current or not _still_valid(source_dir, history[-1 - back]):
+            continue
+        if avoid is not None and avoid(name):
+            continue
+        break
+    if not (set_wallpaper_fn or set_wallpaper)(str(source_dir / name)):
+        _log(f"wallpaper not applied - history {name}")
+        return 1, name
+    state["back"] = back
+    state["last_shown"] = name
+    state["last_tick_utc"] = _utc_now_ms()
+    _log(f"history {'back' if direction < 0 else 'forward'} {name} back {back}")
+    try:
+        save_state(Path(str(config.get("state_path") or DEFAULT_CONFIG["state_path"])), state)
+    except OSError as exc:
+        _log(f"state save failed: {type(exc).__name__}: {exc}")
+        return 1, name
+    return 0, name
+
+
+def _forward_locked(config, rng=None, set_wallpaper_fn=None, avoid=None):
+    """Next: forward through a walk back first, then the deck as usual."""
+    state = load_state(Path(str(config["state_path"])), str(_source_dir(config)))
+    if int(state.get("back") or 0) > 0:
+        code, pick = _step_history(config, state, +1, avoid=avoid,
+                                   set_wallpaper_fn=set_wallpaper_fn)
+        if code != 0 or pick is not None:
+            return code, pick
+    return _tick_locked(config, rng=rng, set_wallpaper_fn=set_wallpaper_fn,
+                        sync=False, avoid=avoid)
+
+
+def navigate(config, direction, rng=None, set_wallpaper_fn=None, sync_fn=None):
+    """The desktop menu's Next (+1) / Previous (-1). No pipeline decision.
+
+    Returns (code, message); (0, "") when Previous is already at the start."""
+    try:
+        with _rotation_lock(config, CLICK_LOCK_S):
+            if direction > 0:
+                code, pick = _forward_locked(config, rng=rng,
+                                             set_wallpaper_fn=set_wallpaper_fn)
+            else:
+                state = load_state(Path(str(config["state_path"])), str(_source_dir(config)))
+                code, pick = _step_history(config, state, -1,
+                                           set_wallpaper_fn=set_wallpaper_fn)
+                if code == 0 and pick is None:
+                    return 0, ""
+            if code != 0 or pick is None:
+                return code or 1, "could not change the wallpaper (see logs)"
+            if direction > 0:
+                _run_sync(config, _source_dir(config), sync_fn)
+            return 0, f"now showing {pick}"
+    except _lock_busy():
+        return 2, "the rotation is busy - click again"
 
 
 def status(config) -> list:
@@ -420,6 +579,15 @@ def status(config) -> list:
 
 def reshuffle(config, rng=None) -> int:
     """Force a new cycle now. Does not set a wallpaper - the next tick does."""
+    try:
+        with _rotation_lock(config, CLICK_LOCK_S):
+            return _reshuffle_locked(config, rng)
+    except _lock_busy():
+        print("reshuffle: the rotation is busy - try again", file=sys.stderr)
+        return 1
+
+
+def _reshuffle_locked(config, rng=None) -> int:
     source_dir = _source_dir(config)
     state_path = Path(str(config.get("state_path") or DEFAULT_CONFIG["state_path"]))
     extensions = config.get("extensions") or DEFAULT_CONFIG["extensions"]
@@ -451,16 +619,86 @@ def reshuffle(config, rng=None) -> int:
 # ------------------------------------------------- operator decision (W51-LW-1)
 # MAIN ORDER 2026-12-19-1044: the operator judges the picture on screen. Only an
 # operator click runs these (they log actor=operator), never a tick or an agent.
-# Refused unless the picture on screen IS the file waiting for approval, and for
-# MIN_VIEW_S after a rotation, so a click aimed at the previous picture cannot
-# decide the next one. The desktop is not advanced: a double click then finds
-# nothing waiting and is refused.
+# Operator orders 2026-12-20 (LEDGER 429):
+#   - a click captures the picture ON SCREEN at that moment (path + sha256) and
+#     the decision applies to exactly those bytes, however the rotation has
+#     moved since; no wait timer refuses a click any more;
+#   - clicks queue (one line each) and are worked in click order under the
+#     rotation lock, then the desktop advances ONCE, past every picture decided;
+#   - a click that worked is silent; a box says why one did not;
+#   - every decision is logged with what `undo` needs to put it back exactly.
+#   waiting picture   approve / reject goes to lw_pipeline
+#   anything else     approve: nothing to record. reject: see _reject_route
+#   bytes changed     refused (E): bytes the operator never saw are never decided
 
-MIN_VIEW_S = 5
+CLICK_LOCK_S = 60   # a click waits this long for a running tick or click
+TICK_LOCK_S = 60
 SPI_GETDESKWALLPAPER = 0x0073
 REJECT_NOTE = "rejected from the desktop"
+REJECTED_DIR = "_rejected"  # under source_dir; scan_source reads no subfolder
+UNDO_DIR = "_undo"          # under images/: hard-linked "before" copies
 SHORTCUTS = {"LW approve wallpaper": "approve-current",
              "LW reject wallpaper": "reject-current"}
+
+
+def _state_path(config) -> Path:
+    return Path(str(config.get("state_path") or DEFAULT_CONFIG["state_path"]))
+
+
+def _rotation_lock(config, wait_s):
+    """OS-held lock beside the deck state; it dies with its holder."""
+    import lw_ops_tasks
+    path = _state_path(config)
+    return lw_ops_tasks.handle_lock(path.with_name(path.name + ".lock"), wait_s)
+
+
+def _lock_busy():
+    import lw_ops_tasks
+    return lw_ops_tasks.LockBusy
+
+
+def queue_path(config) -> Path:
+    return _state_path(config).with_name("wallpaper_click_queue.jsonl")
+
+
+def decision_log_path(config) -> Path:
+    return _state_path(config).with_name("wallpaper_decisions.jsonl")
+
+
+def _append_jsonl(path, row, wait_s=10) -> None:
+    import lw_ops_tasks
+    path = Path(path)
+    with lw_ops_tasks.handle_lock(path.with_name(path.name + ".lock"), wait_s):
+        with open(path, "a", encoding="ascii") as fo:
+            fo.write(json.dumps(row, sort_keys=True) + "\n")
+
+
+def _queue_pending(config) -> bool:
+    try:
+        return queue_path(config).stat().st_size > 0
+    except OSError:
+        return False
+
+
+def _take_queue(config) -> list:
+    """Every queued click, oldest first; the queue is emptied atomically."""
+    import lw_ops_tasks
+    path = queue_path(config)
+    with lw_ops_tasks.handle_lock(path.with_name(path.name + ".lock"), 10):
+        try:
+            raw = path.read_text(encoding="ascii")
+        except OSError:
+            return []
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text("", encoding="ascii")
+        tmp.replace(path)
+    rows = []
+    for line in raw.splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            _log(f"click queue line unreadable, skipped: {line[:120]!r}")
+    return rows
 
 
 def get_wallpaper() -> str:
@@ -475,62 +713,343 @@ def get_wallpaper() -> str:
         return ""
 
 
-def waiting_slug(shown, images_dir):
-    """(slug, "") when `shown` holds the bytes of a needauth file, else (None, why)."""
+def capture(config, verb, shown_fn=None, now=None):
+    """What the click means, fixed at the click: (row, "") or (None, why)."""
     import lw_pipeline as pl
-    shown = Path(shown)
-    milestone = pl.parse_milestone(shown.name)
-    if not milestone or milestone["phase"] != "needauth":
-        return None, "this picture is not waiting for approval"
-    slug, stage = milestone["slug"], milestone["stage"]
-    waiting = Path(images_dir) / pl.SCRATCH_DIR[stage] / slug / shown.name
-    if not waiting.is_file():
-        return None, f"{slug} was already decided"
-    if not shown.is_file() or pl.sha256_file(shown) != pl.sha256_file(waiting):
-        return None, f"{slug} on screen is not the version waiting for approval"
-    return slug, ""
-
-
-def decide_current(config, verb, images_dir=None, shown_fn=None, pipeline_fn=None,
-                   now=None):
-    """Pass the shown slug to lw_pipeline as the operator. Returns (code, message)."""
-    state = load_state(Path(str(config["state_path"])))
-    name = state.get("last_shown")
-    if not name:
-        return 2, "no picture has been shown yet"
-    shown = _source_dir(config) / name
-    on_screen = (shown_fn or get_wallpaper)()
-    if os.path.normcase(os.path.normpath(on_screen or ".")) != \
-            os.path.normcase(os.path.normpath(str(shown))):
-        return 2, "the picture on screen was not set by the rotator"
+    source_dir = _source_dir(config)
+    on_screen = Path((shown_fn or get_wallpaper)() or ".")
+    if os.path.normcase(os.path.normpath(str(on_screen.parent))) != \
+            os.path.normcase(os.path.normpath(str(source_dir))):
+        return None, "the picture on screen was not set by the rotator"
     try:
-        ticked = datetime.fromisoformat(str(state.get("last_tick_utc")))
-    except ValueError:
-        ticked = None
-    if ticked and 0 <= ((now or datetime.now(UTC)) - ticked).total_seconds() < MIN_VIEW_S:
-        return 2, "the picture just changed - look, then click again"
-    images_dir = Path(images_dir) if images_dir else ROOT / "images"
-    slug, why = waiting_slug(shown, images_dir)
-    if slug is None:
-        return 2, why
+        digest = pl.sha256_file(on_screen)
+        size = on_screen.stat().st_size
+    except OSError:
+        return None, f"could not read {on_screen.name} - nothing was decided"
+    stamp = (now or datetime.now(UTC)).isoformat(timespec="milliseconds")
+    return {"verb": verb, "name": on_screen.name, "sha256": digest, "size": size,
+            "clicked_utc": stamp, "pid": os.getpid()}, ""
+
+
+def classify_shown(name, digest, images_dir):
+    """(kind, slug, pipeline file name or why) for captured wallpaper bytes.
+
+    waiting   the slug's current needauth, same name and bytes
+    library   the slug's current best picture, nothing waiting
+    stale     an older copy: the slug has moved on, or is held
+    outside   names no slug in a pipeline stage folder
+    mismatch  carries a current file's name but not its bytes
+    """
+    import lw_pipeline as pl
+    import lw_wallpaper_sync as wsync
+    shown = Path(name)
+    stages = [Path(images_dir) / s for s in wsync.LIBRARY_STAGES]
+    refs = {}
+    if shown.stem.lower().startswith("ref_"):
+        refs = {("ref_" + d.name.replace("-", "_")).lower(): d.name
+                for s in stages if s.is_dir() for d in s.iterdir() if d.is_dir()}
+    slug = wsync._root_slug(shown, refs)
+    folder = next((s / slug for s in stages if (s / slug).is_dir()), None) if slug else None
+    if folder is None:
+        return "outside", slug, ""
+    current = folder / shown.name
+    if current.is_file() and digest != pl.sha256_file(current):
+        return "mismatch", slug, f"{slug}: the picture clicked is not the version in the pipeline"
+    best = wsync.best_in(folder)
+    if best is None or digest != pl.sha256_file(best) or wsync.is_held(best):
+        return "stale", slug, ""
+    if best.stem.endswith("needauth"):
+        # Same bytes under an older name were not shown AS the candidate.
+        return ("waiting" if best.name == shown.name else "stale"), slug, best.name
+    return "library", slug, best.name
+
+
+def _reject_route(kind, slug, name):
+    """lw_pipeline argv for a reject, or None for "set the root copy aside".
+
+    Only `waiting` and `library` touch the pipeline. A stale copy says nothing
+    about the version that replaced it, and an outside file has no slug."""
+    if kind == "waiting":
+        return ["reject", slug, "--note", REJECT_NOTE]
+    if kind == "library":
+        return ["reject-shown", slug, "--file", name, "--note", REJECT_NOTE]
+    return None
+
+
+def _set_aside(shown) -> Path:
+    """Move one wallpaper file into _rejected/ under a free name. Same volume,
+    one rename, never an overwrite or a delete."""
+    shown = Path(shown)
+    folder = shown.parent / REJECTED_DIR
+    folder.mkdir(exist_ok=True)
+    dest, n = folder / shown.name, 2
+    while dest.exists():
+        dest = folder / f"{shown.stem}.{n}{shown.suffix}"
+        n += 1
+    os.rename(shown, dest)
+    return dest
+
+
+def _pipeline(pipeline_fn, images_dir, argv):
+    """Run one lw_pipeline command; its console text goes to the log, because
+    pythonw has no console to show it on."""
     if pipeline_fn is None:
         import lw_pipeline
         pipeline_fn = lw_pipeline.main
-    argv = ["--root", str(images_dir), verb, slug]
-    argv += ["--actor", "operator"] if verb == "approve" else ["--note", REJECT_NOTE]
+    out = io.StringIO()
     try:
-        code = pipeline_fn(argv)
-    except Exception as exc:  # noqa: BLE001 - raw error to the log only
-        _log(f"{verb}-current {slug} crashed: {type(exc).__name__}: {exc}")
-        code = 1
-    _log(f"{verb}-current {slug} rc {code}")
+        with contextlib.redirect_stdout(out):
+            code = pipeline_fn(["--root", str(images_dir), *argv])
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - raw error to the log only
+        _log(f"pipeline {argv[0]} {argv[1]} crashed: {type(exc).__name__}: {exc}")
+        return 1
     if code != 0:
-        return code, f"could not {verb} {slug} (see logs)"
-    return 0, f"{'approved' if verb == 'approve' else 'rejected'} {slug}"
+        _log(f"pipeline {argv[0]} {argv[1]} rc {code}: {out.getvalue().strip()[-400:]}")
+    return code
+
+
+def _slug_files(images_dir, slug) -> dict:
+    """{path relative to images/: sha256} for every file of the slug, backup too."""
+    import lw_pipeline as pl
+    images_dir = Path(images_dir)
+    out = {}
+    for folder in pl.slug_folders(pl.Ctx(images_dir), slug, include_backup=True):
+        for p in folder.iterdir():
+            if p.is_file():
+                out[p.relative_to(images_dir).as_posix()] = pl.sha256_file(p)
+    return out
+
+
+def _snapshot(images_dir, slug, store) -> None:
+    """Hard-link (copy where a link fails) every file of the slug into store.
+    A link costs no space and pipeline writes never edit a file in place."""
+    images_dir = Path(images_dir)
+    for rel in _slug_files(images_dir, slug):
+        dest = Path(store) / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(images_dir / rel, dest)
+        except OSError:
+            tmp = dest.with_name(dest.name + ".tmp")
+            tmp.write_bytes((images_dir / rel).read_bytes())
+            tmp.replace(dest)
+
+
+def _where(images_dir, slug):
+    import lw_pipeline as pl
+    folders = pl.slug_folders(pl.Ctx(images_dir), slug, include_backup=False)
+    return ", ".join(f"{f.parent.name}/{f.name}" for f in folders) or "-"
+
+
+def _apply_click(config, row, images_dir, pipeline_fn):
+    """Work one queued click. Returns (ok, changed, message, slug)."""
+    verb, name = row["verb"], row["name"]
+    source_dir = _source_dir(config)
+    try:
+        kind, slug, name_or_why = classify_shown(name, row["sha256"], images_dir)
+    except OSError as exc:
+        _log(f"{verb}-current {name} unreadable: {type(exc).__name__}: {exc}")
+        return False, False, f"could not read the pipeline for {name} (see logs)", None
+    label = slug or name
+    if kind == "mismatch":
+        return False, False, name_or_why, slug
+    entry = {"time_utc": _utc_now_ms(), "clicked_utc": row.get("clicked_utc"),
+             "verb": verb, "image": name, "sha256": row["sha256"], "kind": kind,
+             "slug": slug, "from": _where(images_dir, slug) if slug else "-"}
+    argv = None
+    if verb == "approve":
+        argv = ["approve", slug, "--actor", "operator"] if kind == "waiting" else None
+        action = "approve" if argv else "none"
+    else:
+        argv = _reject_route(kind, slug, name_or_why)
+        action = argv[0] if argv else "set aside"
+    if action == "set aside":
+        root_file = source_dir / name
+        import lw_pipeline as pl
+        if not root_file.is_file() or pl.sha256_file(root_file) != row["sha256"]:
+            if kind == "outside":
+                return False, False, f"{label} is no longer in the wallpaper folder", slug
+            action = "none"  # the stale copy has already left the rotation
+        else:
+            try:
+                entry["root_to"] = str(_set_aside(root_file).relative_to(source_dir))
+            except OSError as exc:
+                _log(f"{verb}-current {name} not moved: {type(exc).__name__}: {exc}")
+                return False, False, f"could not move {label} out of the rotation (see logs)", slug
+            entry["root_from"] = name
+    if argv is not None:
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
+        store = Path(images_dir) / UNDO_DIR / f"{stamp}-{slug}"
+        try:
+            entry["before"] = _slug_files(images_dir, slug)
+            _snapshot(images_dir, slug, store / "before")
+        except OSError as exc:
+            _log(f"{verb}-current {slug} undo snapshot failed: {type(exc).__name__}: {exc}")
+            return False, False, f"could not {verb} {label} (see logs)", slug
+        code = _pipeline(pipeline_fn, images_dir, argv)
+        if code != 0:
+            return False, False, f"could not {verb} {label} (see logs)", slug
+        entry["store"] = store.relative_to(images_dir).as_posix()
+        entry["after"] = _slug_files(images_dir, slug)
+    entry["action"] = action
+    entry["to"] = _where(images_dir, slug) if slug else entry.get("root_to", "-")
+    _append_jsonl(decision_log_path(config), entry)
+    _log(f"{verb}-current image={name} kind={kind} action={action} dest={entry['to']} rc 0")
+    return True, action != "none", f"{action} {label}", slug
+
+
+def _same_picture(source_dir, rows, slugs):
+    """Predicate over wallpaper names: is this one of the pictures decided?"""
+    import lw_pipeline as pl
+    import lw_wallpaper_sync as wsync
+    names = {r["name"] for r in rows}
+    shas = {(r["size"], r["sha256"]) for r in rows}
+    slugs = {s for s in slugs if s}
+    refs = {("ref_" + s.replace("-", "_")).lower(): s for s in slugs}
+
+    def same(name):
+        if name in names or wsync._root_slug(Path(name), refs) in slugs:
+            return True
+        path = Path(source_dir) / name
+        try:
+            size = path.stat().st_size
+            return any(size == sz for sz, _ in shas) and \
+                (size, pl.sha256_file(path)) in shas
+        except OSError:
+            return True  # unreadable: not a picture to move on to
+    return same
+
+
+def drain_queue(config, images_dir=None, pipeline_fn=None, set_wallpaper_fn=None,
+                sync_fn=None, rng=None, advance=True):
+    """Work every queued click in order, then advance once. Caller holds the
+    rotation lock. Returns (code, message): 0 when every click stood and the
+    desktop moved on, else the failures joined for one message box."""
+    rows = _take_queue(config)
+    if not rows:
+        return 0, ""
+    images_dir = Path(images_dir) if images_dir else ROOT / "images"
+    failures, done, slugs = [], [], []
+    for row in rows:
+        ok, _, message, slug = _apply_click(config, row, images_dir, pipeline_fn)
+        if ok:
+            done.append(row)
+            slugs.append(slug)
+        else:
+            _log(f"{row['verb']}-current refused: {row['name']}: {message}")
+            failures.append(message)
+    if done and advance:
+        code, pick = _forward_locked(
+            config, rng=rng, set_wallpaper_fn=set_wallpaper_fn,
+            avoid=_same_picture(_source_dir(config), done, slugs))
+        if code != 0 or pick is None:
+            _log(f"advance after {len(done)} decision(s) failed rc {code}")
+            failures.append(f"decision recorded, advance failed: "
+                            f"{', '.join(s or r['name'] for s, r in zip(slugs, done, strict=True))} (see logs)")
+        else:
+            # After the advance, so nobody waits on it; it retires the old
+            # root copies, so a decided picture cannot come back as it was.
+            _run_sync(config, _source_dir(config), sync_fn)
+    return (1 if failures else 0), "; ".join(failures)
+
+
+def decide_current(config, verb, images_dir=None, shown_fn=None, pipeline_fn=None,
+                   now=None, set_wallpaper_fn=None, sync_fn=None, rng=None):
+    """One click: capture what is on screen, queue it, work the queue.
+
+    Returns (code, message). A click whose row another process works (it held
+    the lock) returns (0, ""): that process reports any failure."""
+    row, why = capture(config, verb, shown_fn=shown_fn, now=now)
+    if row is None:
+        _log(f"{verb}-current refused: {why}")
+        return 2, why
+    _append_jsonl(queue_path(config), row)
+    try:
+        with _rotation_lock(config, CLICK_LOCK_S):
+            return drain_queue(config, images_dir, pipeline_fn, set_wallpaper_fn,
+                               sync_fn, rng)
+    except _lock_busy():
+        _log(f"{verb}-current {row['name']} queued; the rotation lock is busy")
+        return 0, ""  # it stays queued: the next click or tick works it
+
+
+def _decision_rows(config) -> list:
+    try:
+        lines = decision_log_path(config).read_text(encoding="ascii").splitlines()
+    except OSError:
+        return []
+    rows = []
+    for line in lines:
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    return rows
+
+
+def undo(config, which, images_dir=None) -> tuple:
+    """Put back the newest decision on `which` (a slug, or "last") exactly.
+
+    Refused, nothing changed, unless the slug's files are still exactly what
+    the decision left. The state after it is moved into the undo store (not
+    deleted) and the hard-linked "before" files are moved back."""
+    import lw_pipeline as pl
+    images_dir = Path(images_dir) if images_dir else ROOT / "images"
+    try:
+        with _rotation_lock(config, CLICK_LOCK_S):
+            rows = _decision_rows(config)
+            undone = {r.get("undoes") for r in rows if r.get("action") == "undo"}
+            live = [r for r in rows if r.get("action") not in ("none", "undo")
+                    and r.get("time_utc") not in undone
+                    and (which == "last" or r.get("slug") == which)]
+            if not live:
+                return 2, f"undo: no decision on {which} to undo"
+            row = live[-1]
+            slug = row.get("slug")
+            if row["action"] == "set aside":
+                src = _source_dir(config) / row["root_to"]
+                dst = _source_dir(config) / row["root_from"]
+                if dst.exists() or not src.is_file():
+                    return 2, f"undo: {row['root_to']} cannot go back to {row['root_from']}"
+                os.rename(src, dst)
+            else:
+                if _slug_files(images_dir, slug) != row["after"]:
+                    return 2, f"undo: {slug} changed after the decision - nothing undone"
+                folders = pl.slug_folders(pl.Ctx(images_dir), slug, include_backup=True)
+                if any((f / ".lw.lock").exists() for f in folders):
+                    return 2, f"undo: {slug} has a stage lock held"
+                store = images_dir / row["store"]
+                before = store / "before"
+                got = {}
+                for p in before.rglob("*"):
+                    if p.is_file():
+                        got[p.relative_to(before).as_posix()] = pl.sha256_file(p)
+                if got != row["before"]:
+                    return 2, f"undo: the saved copy of {slug} is incomplete - nothing undone"
+                after = store / f"after-{datetime.now(UTC):%Y%m%dT%H%M%S%f}"
+                for f in folders:
+                    dest = after / f.relative_to(images_dir)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(f, dest)
+                for stage in sorted({Path(r).parent for r in row["before"]}):
+                    (images_dir / stage).parent.mkdir(parents=True, exist_ok=True)
+                    os.rename(before / stage, images_dir / stage)
+                ctx = pl.Ctx(images_dir)
+                ctx.log(slug, "UNDO", row.get("to") or "-", row.get("from") or "-", "0" * 12,
+                        note=f"desktop {row['verb']} of {row['image']} undone")
+                pl.refresh_state(ctx)
+            _append_jsonl(decision_log_path(config), {
+                "time_utc": _utc_now_ms(), "action": "undo", "undoes": row["time_utc"],
+                "slug": slug, "image": row["image"]})
+            _log(f"undo {row['verb']} image={row['image']} slug={slug}")
+            return 0, f"undo: {row['verb']} of {row['image']} put back"
+    except _lock_busy():
+        return 2, "undo: the rotation is busy - try again"
 
 
 def _notify(message: str) -> None:
-    """The click's answer: pythonw has no console, so a small message box."""
+    """Why a click did not move on: pythonw has no console, so a message box.
+    Called after the lock is released, so an open box blocks nothing."""
     try:
         ctypes.WinDLL("user32").MessageBoxW(None, message, "Legion Wallpaper", 0x40)
     except Exception as exc:  # noqa: BLE001 - the decision already stands
@@ -562,6 +1081,81 @@ def install_shortcuts(runner=None) -> int:
               file=sys.stderr)
         return 1
     print("install-shortcuts: " + ", ".join(SHORTCUTS))
+    return 0
+
+
+# ------------------------------------------------------ desktop context menu
+# HKCU\Software\Classes\DesktopBackground\Shell\<key>: per user, no admin.
+# Not "Next desktop background": that is Windows' own slideshow entry.
+MENU_BASE = r"Software\Classes\DesktopBackground\Shell"
+MENU = {"LWApproveWallpaper": ("Approve wallpaper", "approve-current", "imageres.dll,232"),
+        "LWRejectWallpaper": ("Reject wallpaper", "reject-current", "imageres.dll,229"),
+        "LWPreviousWallpaper": ("Previous wallpaper", "previous", "imageres.dll,255"),
+        "LWNextWallpaper": ("Next wallpaper", "next", "imageres.dll,280")}
+
+
+def menu_command(cmd, pythonw=None, script=None) -> str:
+    """The command line Explorer runs: pythonw (no console), both paths quoted
+    because the repo path has a space in it."""
+    pythonw = pythonw or _pythonw()
+    script = script or str(Path(__file__).resolve())
+    return f'"{pythonw}" "{script}" {cmd} --notify'
+
+
+def menu_values(pythonw=None, script=None) -> dict:
+    """{subkey: {value name: data}} the menu wants; "" is (Default)."""
+    want = {}
+    for key, (label, cmd, icon) in MENU.items():
+        want[key] = {"MUIVerb": label, "Icon": icon}
+        want[key + "\\command"] = {"": menu_command(cmd, pythonw, script)}
+    return want
+
+
+class WinregHive:
+    """HKCU through winreg; tests pass a dict-backed stand-in instead."""
+
+    def __init__(self):
+        import winreg
+        self.w = winreg
+
+    def get(self, path, name):
+        try:
+            with self.w.OpenKey(self.w.HKEY_CURRENT_USER, path) as key:
+                return self.w.QueryValueEx(key, name)[0]
+        except OSError:
+            return None
+
+    def set(self, path, name, data):
+        with self.w.CreateKeyEx(self.w.HKEY_CURRENT_USER, path, 0,
+                                self.w.KEY_SET_VALUE) as key:
+            self.w.SetValueEx(key, name, 0, self.w.REG_SZ, data)
+
+    def delete(self, path):
+        try:
+            self.w.DeleteKey(self.w.HKEY_CURRENT_USER, path)
+        except FileNotFoundError:
+            pass
+
+
+def install_menu(mode="install", hive=None, pythonw=None, script=None) -> int:
+    # Approve / Reject run the same command as the two desktop shortcuts.
+    """install (idempotent), uninstall, or check. 0 = in the wanted state."""
+    hive = hive or WinregHive()
+    want = menu_values(pythonw, script)
+    if mode == "uninstall":
+        for sub in sorted(want, key=len, reverse=True):  # command keys first
+            hive.delete(f"{MENU_BASE}\\{sub}")
+        print("install-menu: removed " + ", ".join(MENU))
+        return 0
+    drift = [f"{sub}:{name or '(Default)'}" for sub, values in want.items()
+             for name, data in values.items() if hive.get(f"{MENU_BASE}\\{sub}", name) != data]
+    if mode == "check":
+        print("install-menu: " + ("ok" if not drift else "drift " + ", ".join(drift)))
+        return 0 if not drift else 1
+    for sub, values in want.items():
+        for name, data in values.items():
+            hive.set(f"{MENU_BASE}\\{sub}", name, data)
+    print("install-menu: " + ", ".join(label for label, _, _ in MENU.values()))
     return 0
 
 
@@ -764,12 +1358,24 @@ def main(argv=None) -> int:
     reject_p = sub.add_parser("reject-current", help="operator: reject the shown picture")
     for subcommand in (approve_p, reject_p):
         subcommand.add_argument("--notify", action="store_true",
-                                help="answer in a message box (the shortcuts pass it)")
+                                help="message box when the click did not work (the shortcuts pass it)")
     shortcuts_p = sub.add_parser("install-shortcuts", help="write the two desktop shortcuts")
+    next_p = sub.add_parser("next", help="menu: the next wallpaper, no decision")
+    prev_p = sub.add_parser("previous", help="menu: one step back through what was shown")
+    for subcommand in (next_p, prev_p):
+        subcommand.add_argument("--notify", action="store_true",
+                                help="message box when it did not work")
+    undo_p = sub.add_parser("undo", help="put the newest desktop decision back exactly")
+    undo_p.add_argument("which", help="a slug, or 'last'")
+    menu_p = sub.add_parser("install-menu",
+                            help="desktop right-click Approve / Reject / Previous / Next")
+    menu_mode = menu_p.add_mutually_exclusive_group()
+    menu_mode.add_argument("--check", action="store_true")
+    menu_mode.add_argument("--uninstall", action="store_true")
     # SUPPRESS on the subcommand copies so a --config given BEFORE the
     # subcommand is not overwritten by the subparser's own default.
     for subcommand in (tick_p, status_p, reshuffle_p, install_p, uninstall_p,
-                       approve_p, reject_p, shortcuts_p):
+                       approve_p, reject_p, shortcuts_p, next_p, prev_p, menu_p, undo_p):
         _add_config_arg(subcommand, argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
@@ -802,11 +1408,25 @@ def main(argv=None) -> int:
     if args.cmd in ("approve-current", "reject-current"):
         code, message = decide_current(cfg, args.cmd.partition("-")[0])
         print(f"{args.cmd}: {message}")
-        if args.notify:
+        if args.notify and code != 0:
             _notify(message)
         return code
     if args.cmd == "install-shortcuts":
         return install_shortcuts()
+    if args.cmd in ("next", "previous"):
+        code, message = navigate(cfg, 1 if args.cmd == "next" else -1)
+        if message:
+            print(f"{args.cmd}: {message}")
+        if args.notify and code != 0:
+            _notify(message)
+        return code
+    if args.cmd == "undo":
+        code, message = undo(cfg, args.which)
+        print(message)
+        return code
+    if args.cmd == "install-menu":
+        return install_menu("check" if args.check else
+                            "uninstall" if args.uninstall else "install")
     return uninstall()
 
 

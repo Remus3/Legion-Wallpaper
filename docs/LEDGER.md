@@ -31,6 +31,49 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+429. DONE **2026-12-20 (desktop approve / reject: click-captured, queued, silent, undoable; right-click Approve / Reject / Previous / Next; commit in this entry's commit).**
+   Orders (operator, via coordinator, in sequence): advance after a decision; approve on a non-waiting picture only
+   advances; reject on one moves it appropriately; no confirmation popup; a held never-processed First Pass source
+   (dmy4kn1, aspect_crop_heavy) must leave the rotation when rejected; right-click Next / Previous; then, SUPERSEDING
+   the 5 s refusal: no wait timer, the click decides what was ON SCREEN at the click (path + sha256), clicks queue in
+   order, one advance at the end past every decided picture, every decision undoable, Approve / Reject in the menu.
+   Live census (read only, 1486 root files): 903 needauth waiting (837 first, 3 clean, 63 final); 31 _firstinitial
+   (14 never processed and held aspect_crop_heavy like dmy4kn1, 14 with unsubmitted workings, 3 after a reject);
+   21 _firstdone; 17 _cleaninitial (9 lack a _firstinitial in the folder, only the backup original); 478 _cleandone
+   (447 byte-identical pass-throughs); 3 _finaldone; 0 _lastdone; 1 operator file; 0 stale copies.
+   Reject on a non-waiting picture (new `lw_pipeline reject-shown`): _<stage>done goes back to that stage's scratch
+   (reopen; _lastdone uses the T7r demotion); _<stage>initial is the previous stage's output, so that stage;
+   _firstinitial is the source itself and stays where it is. The REJECT transition carries params.hold:
+   lw_wallpaper_sync leaves the slug out and retires its root copies until a later SUBMIT, and the exact rejected
+   bytes stay out after that. Before a reopen every file it would drop is archived into 9.Image Backup under a `.N`
+   name, which closes the "reopen refuses, no backup" case (20 of 21 _firstdone); a missing target _initial is
+   restored from the backup by its manifest hash, else it refuses unchanged. A stale copy or the operator's own file
+   is renamed into `_rejected\` under the wallpaper folder; a stale copy never decides the version that replaced it.
+   Alternatives rejected: reopen with no archive (refuses for 20 of 21 _firstdone); Recycle Bin for root files
+   (purgeable, the bytes may exist nowhere else); demoting a pass-through _cleandone to first (cleaning's verdict was
+   the work rejected); holding every waiting-reject's fallback (not asked: only rejected ones are held).
+   Queue: a click captures the screen and appends one row to ops/runtime/wallpaper_click_queue.jsonl, then takes the
+   rotation lock (an OS handle lock beside the deck state, 60 s) and works every queued row in order; a click that
+   cannot get the lock leaves its row for the next click or tick. Captured bytes must still match the pipeline file
+   when worked, else that click fails (box). Undo: before any pipeline change every file of the slug (stage folder
+   and backup) is hard-linked into images/_undo/<stamp>-<slug>/before; the decision row in
+   ops/runtime/wallpaper_decisions.jsonl carries the file hashes before and after; `undo <slug|last>` refuses unless
+   the slug is still exactly the "after" set, moves the after-state into the store (no delete) and moves the
+   "before" folders back, then logs UNDO to PIPELINE_LOG. A set-aside is undone by renaming it back.
+   Previous / Next: the deck state keeps the last 100 applied pictures ([name, size]) and a walk-back offset;
+   Previous steps back, Next walks forward first, then resumes the deck; an entry whose file is gone or whose size
+   changed is skipped; at the start Previous does nothing, silently. Menu: HKCU\Software\Classes\
+   DesktopBackground\Shell\LWApproveWallpaper / LWRejectWallpaper / LWPreviousWallpaper / LWNextWallpaper, each a
+   quoted pythonw command (no console), icons from imageres.dll; `install-menu [--check | --uninstall]`.
+   Old behaviours that changed: the 5 s "just changed" refusal is gone; a click no longer reads the deck's
+   last_shown to know what was clicked (it reads the screen and hashes it); approve/reject success opens no box;
+   a decision no longer leaves the picture up; last_tick_utc is stamped to the millisecond; a scheduled tick first
+   works any queued clicks. .lnk files: no change needed (same target and arguments, read back both).
+   Tests: tests/test_lw_shortcut_advance.py (61: A, B, every C route with undo, held First Pass source, queue order,
+   rotation race, double click, captured-differs, mismatch, E faults, Previous/Next, fake-hive menu, popups) RED
+   first; 7 mutants killed (capture from deck state, no avoid, undo check off, no mismatch check, queue reversed,
+   popup on success, history size check off), restored byte-exact; tests/test_w51_lw.py updated.
+
 428. DONE **2026-12-20 (lane landing: lane-land-integration fast-forwarded onto main at e700058).**
    - Landed: lane/pipeline-build-20261212 (0de7638, eye-check census, patch-equal to ab00b65) and
      lane/pipeline-build-20261219 (c9f999a, intake refusals on disk, patch-equal to bd269cb), plus de967eb with 3 defect
@@ -412,85 +455,4 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    Tier-1 gate run: 121 passed, 1 failed = tests/test_no_absolute_machine_paths.py on tools/lw_presort.py:359
    (commit ecfbc37, another agent's), not this change. Doc: docs/research/2026-12-07-face-bringup-bench.md.
    No pipeline image approved, moved or written; no weights or image bytes in the repo.
-
-409. DONE **2026-12-07 (operator order: dedup + intake of 866 loose files in 0.Originals; docs-only, image data gitignored).**
-   866 files (786 Riot CMS `<sha1>-WxH`, 80 DeviantArt). Read-only index first: 3541 stage files sha256,
-   1956 manifest-recorded hashes, 754 manifest names, pHash/dHash corpus of 754 backup originals via
-   lw_pipeline.backup_hash_corpus + lw_recover.consensus_match (accept 8 / review 14, the intake gate's own
-   bands). Verdicts: 126 DUPLICATE to the Recycle Bin (VisualBasic SendToRecycleBin, 126/126 read back) -
-   117 pHash near-match, 7 sha256 equal to a manifest hash, 1 manifest original_filename (re-download,
-   same 1600x901), 1 within-0.Originals pHash (larger copy kept). 30 SOURCE_UPGRADE (pHash match but the
-   Riot copy is >15 pct more pixels than the pipeline original, mostly vs 1163x687 DA previews) were NOT
-   pruned: parked in `images/_source_upgrades/` with index.json (slug + dims) for a later
-   `lw_pipeline reopen --to first --source`. False-positive check: 44 borderline (dist >= 6) and 36
-   highest hue-divergence pairs viewed as contact sheets; 4 were skin variants/colorways at Hamming 4-8,
-   overridden to KEEP and intaken with --allow-near-dup (override note in their manifests). FUTURE: the
-   consensus band alone confuses prestige/colorway variants that share a composition.
-   Intake: 710 of 710 via lw_pipeline intake (10-file dry-run reviewed first), 0 failed; 0.Originals = 0,
-   first_scratch 151 -> 861, 710 INTAKE lines, scan anomalies 0; 26 near-dup review-band notes recorded.
-   Recovery: 640 Riot slugs annotated (tier riot-site; Tier 0 vs Pictures/Found: 3 match, 10 review, 627
-   none; Tier 1 n/a; Tier 2 SauceNAO skipped - Riot CMS is the source and quota is ~100/day). 30 DA
-   token-uuid originals annotated with the decoded /deviation/<id> URL (no fetch). 40 DA previews via
-   lw_recover_campaign: 29 fullviews fetched (quota-free), 1 fetch_failed, 10 to manual_queue.csv;
-   matches.json merged to 81 records (41 prior kept). No code changed; no tests needed.
-   Reverse if: the operator wants the 30 parked upgrades pruned instead of re-sourced.
-
-408. DONE **2026-12-07 (FINAL-PASS 281-cleanup: lw_final_pass band guard, per session 104 ruling R4; 281 re-run PASS, submitted).**
-   ROOT CAUSE (measured on 281-cleanup _finalinitial, re-run reproduced _finalworking_01 byte-exact): the 26 px deband
-   mask sat in dark 1-level noise; the blue-noise dither made 3 new flat-step-flat runs (AUDIT_GATES 3.3 band edges,
-   15801 vs 15798) and removed none, smooth count unchanged -> image band_delta +1.99e-06 > 0. Nothing in the tool
-   checked the dithered result against the gate it must hold. Tool defect, as 109-cleanup in f218afa.
-   FIX tools/lw_final_pass.py band_guard (TDD; RED = 9 new tests, 5 of them band_delta > 0 on synthetic 281 analogues):
-   components of the mask dilated by GUARD_ZONE 2 px (the reach of one pixel change on the edge / smooth maps, so
-   regions are additive); a region is kept only if dE * S_ref <= E_ref * dS (cannot raise density), else it takes the
-   reference (input) pixels and leaves the mask; then an image-level band_delta check falls back to the reference
-   outright if still > 0 (np.roll border wrap). Recorded per slug in save-working params deband.band_guard
-   {regions, reverted_regions, reverted_px, global_fallback}. label_regions = numpy row-run union-find (no scipy).
-   No seed change (seed-shopping rejected by R4). G1 not clamped or waived.
-   SIBLING SWEEP (read-only process_array on all 66 _finalinitial): max band_delta 0.0 (was +1.99e-06), at least one
-   region reverted on 66/66, global fallback 0; the near-misses yunara-by-pebano1-dm7zwfb-fullview and
-   blood-moon-priestess-mel-by-aiaida-dmhckey-pre stay <= 0. The 65 already submitted are NOT re-run (they passed;
-   reprocessing is the operator's call).
-   RUN: 281-cleanup once -> only region reverted, output = _finalinitial pixels; G1 PASS (msssim 1.0, lpips 0.0,
-   lap 1.0, halo 0, band_delta 0.0), G2 PASS (outside_max_abs 0, inside 0). SUBMITTED to _finalneedauth (actor
-   tool:lw_final_pass; read back: PNG 2560x1440 8-bit type 2, no ancillary chunks; manifest SAVE_WORKING band_guard
-   reverted_px 26; PIPELINE_LOG SAVE_WORKING/ANNOTATE/SUBMIT). _finalworking_01 kept. approve NOT run (operator only).
-   TESTS: tests/test_lw_final_pass.py 36 passed; full suite via fleet_suite_gate 4859 passed, 19 skipped, 2 failed -
-   test_no_absolute_machine_paths + test_no_drive_root_scratch on LEDGER 406 path strings (another agent's entry,
-   fixed concurrently by 51c0965; the 3 path-guard files re-run after: 90 passed). ruff clean, py_compile ok.
-
-407. DONE **2026-12-07 (KITROLL-RACE LW-side fix: responder holds rollout-claimed notes; commit in this entry's commit).**
-   ROOT CAUSE: the tick's deliver() called claim_answer_channel(note, "child") and spawn() (which runs
-   kit_adoption first) BEFORE kit v35 kit.spawn refused the run on the nightly rollout claim ("rollout-claim").
-   The "child" claim stuck with no child answer in the outbox, so the rollout's own ANSWER was dropped by
-   send_answers ("every part is owned by another channel") - the 2026-11-15/11-17 loss (FIX 2042 item 2, LEDGER 393).
-   FIX tools/lw_inbox_responder.py: rollout_held(note) wraps fleet_inbox.rollout_claim_live(SELF_CODE, name)
-   (kit v35, fail-open); deliver() removes held WORK/TRIAGE mail before within_budget and the RRF-2.8 claim:
-   no claim, no adoption, no spawn, no budget slot, not marked seen; payload key rollout_held. Siblings: the
-   only per-note spawn site is deliver() (inbox + triage both covered); ci_watchdog / lw_build_lane spawn
-   build runs (kit-exempt), not notes. TDD: 5 cases in tests/test_inbox_responder_triage.py (held ORDER,
-   held triage note, worked after claim ends, expired claim, claim on one note holds no other), 4 RED first.
-   Tier-2 suite (fleet_suite_gate + lw_suite.py): parallel 4666 passed 2 failed 19 skipped, serial 183 passed;
-   both failures are path-hygiene hits in docs/LEDGER.md 406 and docs/rulings/2026-12-07-session104-adjudication.md
-   (commits 940abaa/51ed856 by another agent), not in this change. Kit side already shipped v35; no note sent.
-
-406. DONE **2026-12-07 (E-ROOT-D4 executed per session 104 ruling R2; OPERATOR-CALLS bookkeeping R7).**
-   Pre-delete re-hash of the 9 originals vs sidecar e-root-2026-11-16: 9/9 MATCH. drive-root folder tmp_kr, drive-root folder lwkit_tmp,
-   drive-root folder tmp_lwdone, ho97.txt in the drive-root tmp folder sent to the Recycle Bin via Microsoft.VisualBasic.FileIO.FileSystem
-   DeleteDirectory/DeleteFile SendToRecycleBin (no unlink). Read back: drive-root listing shows none of the 4;
-   the drive-root tmp folder holds only main_inbox.txt (untouched). Wrote ops/runtime/s101-operator-calls.ok pointing at
-   docs/rulings/2026-12-07-session104-adjudication.md. Reverse if: see ruling R2.
-
-405. DONE **2026-12-07 (unattended housekeeping: CI-103, v36 inbox, LW-3-SCHED, WATCH-SWAP, KIT-PUBLIC-GIT, Cutover-E).**
-   - CI-103 closed: origin/main = 25cecca (carries cd268f9 + 29bc073); ci push 2026-12-05 success, codeql + fleet-identity-guard
-     success, scheduled ci 12-06/12-07 success (gh run list read back). PRs 10/11 CLOSED (gh pr list --state closed).
-   - Inbox: both 2026-12-04-2105 MAIN notes verify_main True; v36 ORDER already answered (2026-12-05-0410, HOP 2, terminal)
-     and W49 ANSWER 2126; both byte-present in MAIN's inbox (sha256 read back, 2/2). Marked seen (694).
-   - LW-3-SCHED closed: headless_usage.jsonl kind=build note pipeline-build-slice 2026-12-05T03:39 rc 0; task Last Result 0,
-     next 2026-12-12 03:37. Landing the lane/pipeline-build-* branch stays an attended act.
-   - WATCH-SWAP: kit v36 fleet_watch.run_source still has no `prune` (tripwire green, 11 passed) - stays deferred.
-     KIT-PUBLIC-GIT: v36 has no public verify_kit_commit (only fleet_headless.verify_main) - stays waiting.
-   - Cutover-E: Disabled is expected (LEDGER 282/283/287, junction). tools/lw_facts.py EXPECTED_DISABLED now prints
-     "(expected)" instead of an anomaly; other disabled tasks still flag. Reverse if: junction retired, task enabled/deleted.
-     Tier-1: py_compile + tests/test_lw_facts_count_matches_roster.py 11 passed, ruff clean.
 
