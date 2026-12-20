@@ -90,6 +90,7 @@ def test_hash_equal_refusal_is_recorded(root):
     assert row["kind"] == "duplicate"
     assert row["sha256"] == lw.sha256_file(src)
     assert "existing slug ahri" in row["reason"]
+    assert row["slug"] == "ahri"  # the matched slug, as near_dup rows carry
 
 
 def test_ineligible_and_missing_files_are_recorded(root):

@@ -93,9 +93,10 @@ MILESTONE_RE = re.compile(
 
 
 class PipelineError(Exception):
-    def __init__(self, msg, code=2):
+    def __init__(self, msg, code=2, slug=None):
         super().__init__(msg)
         self.code = code
+        self.slug = slug  # the existing slug a refusal matched, when known
 
 
 # ---------------------------------------------------------------- helpers
@@ -675,7 +676,8 @@ def unique_slug(ctx, base_slug, original_hash):
                 if p.is_file() and p.name not in SIDECAR_NAMES \
                         and sha256_file(p) == original_hash:
                     raise PipelineError(
-                        f"duplicate of existing slug {candidate} (hash-equal original)", code=2)
+                        f"duplicate of existing slug {candidate} (hash-equal original)",
+                        code=2, slug=candidate)
         suffix = f"-{i}"
         candidate = base_slug[: 64 - len(suffix)].rstrip("-") + suffix
         i += 1
@@ -917,7 +919,8 @@ def cmd_intake(ctx, files, do_all, allow_near_dup=False):
         try:
             slug = unique_slug(ctx, slugify(src.name), original_hash)
         except PipelineError as e:
-            refuse_intake(ctx, src, "duplicate", str(e), sha256=original_hash)
+            refuse_intake(ctx, src, "duplicate", str(e), sha256=original_hash,
+                          near={"slug": e.slug})
             continue
         # sha256 refusal (inside unique_slug) has already had its say; this
         # catches the case it structurally cannot see - the same artwork

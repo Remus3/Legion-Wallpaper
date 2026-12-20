@@ -5,7 +5,7 @@ eye-flagged slugs (flag_slugs or an eye_specular census) to calibrate the
 gate." The census runs the detector + lw_face_guard.eye_check over every
 `<slug>_finalinitial.png` in 5.Final Scratch and writes one JSON report:
 per-slug face checks, tallies of flags / notes / skips, and a
-`flag_slugs`-shaped map the operator can paste into config/final_pass.json.
+`flag_slugs`-shaped map for the operator to review (not a config patch).
 It never edits an image and never raises on one bad slug.
 
 CI-safe: PIL + numpy only, synthetic arrays, injected detector.
@@ -152,3 +152,35 @@ def test_main_limit_caps_the_slug_count(tmp_path, monkeypatch):
     assert ec.main(["--root", str(root), "--out", str(out),
                     "--limit", "2"]) == 0
     assert sorted(json.loads(out.read_text())["slugs"]) == ["a", "b"]
+
+
+def test_census_survives_a_malformed_detection(tmp_path):
+    good = _stage(tmp_path, "good", _img())
+    odd = _stage(tmp_path, "odd", _img())
+
+    def detect(path):
+        if Path(path).parent.name == "odd":
+            return {"faces": [{"conf": 0.9}], "eyes": []}  # no box
+        return _det()
+
+    rep = ec.census([("odd", odd), ("good", good)], detect)
+    assert rep["detect_failed"] == [{"slug": "odd", "reason": "check_failed"}]
+    assert list(rep["slugs"]) == ["good"]
+    assert rep["tallies"]["faces"] == 1
+
+
+def test_main_fails_and_keeps_the_last_report_when_nothing_was_checked(
+        tmp_path, monkeypatch):
+    root = tmp_path / "scratch"
+    _stage(root, "a", _img())
+    out = tmp_path / "census.json"
+    out.write_bytes(b"{}\n")
+
+    def no_detector(_path):
+        raise FileNotFoundError("no ComfyUI venv")
+
+    monkeypatch.setattr(ec, "_default_detect", lambda: no_detector)
+    assert ec.main(["--root", str(root), "--out", str(out)]) == 1
+    assert ec.main(["--root", str(tmp_path / "absent"),
+                    "--out", str(out)]) == 1
+    assert out.read_bytes() == b"{}\n"

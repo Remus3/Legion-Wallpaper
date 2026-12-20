@@ -9,10 +9,16 @@ the same detector + lw_face_guard.eye_check the final pass uses over every
   slugs                    slug -> {flagged, flags, faces: [eye_check reps]}
   tallies                  faces, flags / notes / skips by kind
   flag_slugs               slug -> [flags], the config/final_pass.json shape
-  detect_failed            [{slug, reason}] - load_failed | detect_failed
+  detect_failed            [{slug, reason}] - load_failed | detect_failed |
+                           check_failed
+
+flag_slugs is a review list, not a config patch: the final pass applies a
+config flag_slugs entry to EVERY face with visible eyes in that image, and it
+finds eye_specular itself. Copy over only slugs whose faces were inspected.
 
 It never writes, moves or approves an image; a bad slug is recorded and the
 census goes on. Raw detector errors go to stderr only (never into the report).
+When no image could be checked it exits 1 and leaves the last report alone.
 
 Usage:
   python tools/lw_eye_census.py [--root DIR] [--out FILE] [--limit N]
@@ -94,8 +100,14 @@ def census(items, detect, load=_load_rgb):
             rep["detect_failed"].append(
                 {"slug": slug, "reason": "detect_failed"})
             continue
-        faces = [lw_face_guard.eye_check(rgb8, f, det.get("eyes", []))
-                 for f in det.get("faces", [])]
+        try:
+            faces = [lw_face_guard.eye_check(rgb8, f, det.get("eyes", []))
+                     for f in det.get("faces", [])]
+        except Exception as exc:  # noqa: BLE001 - degraded mode, logged
+            print(f"{slug}: eye check failed: {exc!r}", file=sys.stderr)
+            rep["detect_failed"].append(
+                {"slug": slug, "reason": "check_failed"})
+            continue
         flags = []
         for f in faces:
             tl["faces"] += 1
@@ -144,6 +156,11 @@ def main(argv=None):
         items = items[:a.limit]
     t0 = time.time()
     rep = census(items, _default_detect())
+    if not rep["slugs"]:
+        print(f"eye census: nothing checked ({rep['images']} images, "
+              f"{len(rep['detect_failed'])} failed) - no report written",
+              file=sys.stderr)
+        return 1
     rep["root"] = "5.Final Scratch" if Path(a.root) == FINAL_SCRATCH else (
         Path(a.root).name)
     rep["elapsed_s"] = round(time.time() - t0, 1)
