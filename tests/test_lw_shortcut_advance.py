@@ -657,7 +657,7 @@ def test_menu_install_check_uninstall_on_a_fake_hive(capsys):
     base = rot.MENU_BASE
     labels = {hive.get(f"{base}\\{k}", "MUIVerb") for k in rot.MENU}
     assert labels == {"Approve wallpaper", "Reject wallpaper", "Previous wallpaper",
-                      "Next wallpaper"}
+                      "Next wallpaper", "Decision-only wallpapers: off"}
     assert "Next desktop background" not in labels  # Windows' own entry
     assert hive.get(f"{base}\\LWApproveWallpaper\\command", "") == \
         rot.menu_command("approve-current", PYW, SCRIPT)

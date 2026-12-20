@@ -31,6 +31,21 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+430. DONE **2026-12-20 (decision-only wallpaper mode + Leona approval undone; commit in this entry's commit).**
+   UNDO (operator "undo last approval ; leona"): newest Leona approve = leona-by-stellastria-dm0rd6j-fullview,
+   APPROVE_FIRST 2026-12-20T21:30:00Z (decision-log row; no other Leona approve near it). `lw_wallpaper_rotate.py
+   undo <slug>` rc 0. READ BACK: 1.First Pass Scratch/<slug>/ holds _firstneedauth.png sha 4087237f..., _firstinitial
+   sha 0cef08be..., manifest sha cbc6997b... (= the pre-approve "before" hashes), last transition SUBMIT; no
+   2.First Pass Done folder. Not rejected; live wallpaper untouched by the undo.
+   REVIEW MODE (operator "temporarily ; i would like to only be shown the backgrounds needing a decision"):
+   `review-mode on|off|toggle|status` + right-click "Decision-only wallpapers: on/off" (label rewritten on
+   toggle). State: ops/runtime/wallpaper_review_mode.json (atomic). On: tick / Next / advance-after-click pick
+   only folders whose best picture is the stage needauth (classify_shown's "waiting" rule), stages last, final,
+   clean, first, presort-recommended first, a missing rotation copy copied in (never overwritten, nothing
+   deleted), a rotation copy with other bytes skipped; no repeat until all shown; Previous skips what no longer
+   waits; empty queue leaves the picture and notices once. Off: deck untouched. Tests first:
+   tests/test_lw_wallpaper_review_mode.py (8). Went live: install-menu, --check ok, mode ON, Next showed
+   105-cleanup_finalneedauth.png. Waiting at turn-on: last 0, final 44, clean 1, first 560.
 429. DONE **2026-12-20 (desktop approve / reject: click-captured, queued, silent, undoable; right-click Approve / Reject / Previous / Next; commit in this entry's commit).**
    Orders (operator, via coordinator, in sequence): advance after a decision; approve on a non-waiting picture only
    advances; reject on one moves it appropriately; no confirmation popup; a held never-processed First Pass source
