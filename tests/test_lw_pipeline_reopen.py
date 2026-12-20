@@ -148,6 +148,23 @@ def test_reopen_with_source_swaps_and_records_replace_source(root, tmp_path):
     assert swap["sha256_in"] != swap["sha256_out"]
 
 
+def test_reopen_with_source_keeps_a_replaced_initial_the_backup_lacks(root, tmp_path):
+    """--source drops the carried _initial: if no backup holds those bytes,
+    reopen archives them first instead of unlinking the only copy."""
+    _seed_cleaned(root)
+    backup = root / "9.Image Backup" / SLUG
+    (backup / "orig.jpg").write_bytes(b"intake-bytes-that-differ")
+    newsrc = tmp_path / "better.jpg"
+    newsrc.write_bytes(b"new-1280-source")
+
+    assert run(root, "reopen", SLUG, "--to", "first", "--yes",
+               "--source", str(newsrc)) == 0
+
+    kept = [p for p in backup.iterdir() if p.read_bytes() == b"old-source"]
+    assert len(kept) == 1
+    assert lw.parse_milestone(kept[0].name) is None
+
+
 def test_reopen_source_extension_change_leaves_no_stale_initial(root, tmp_path):
     """A .png replacement must not leave the old .jpg _firstinitial behind."""
     _seed_cleaned(root)

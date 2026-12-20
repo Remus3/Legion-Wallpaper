@@ -1143,6 +1143,14 @@ def cmd_reopen(ctx, slug, to_stage, source, source_url, yes):
             carried.append(p.name)
 
     ops = Ops(ctx.dry)
+    # --source unlinks the carried _initial. When no backup holds its bytes,
+    # archive them first, under a `.N` name verify asserts nothing about.
+    if src is not None:
+        for name in carried:
+            if sha256_file(folder / name) not in preserved:
+                ops.mkdir(backup)
+                ops.safe_copy(folder / name, backup,
+                              next_archive_slot(backup, name).name)
     # Free the canonical backup slot for each generation this reopen supersedes,
     # so the rebuild's backup_put lands there instead of beside it as `.N`.
     if not ctx.dry:
