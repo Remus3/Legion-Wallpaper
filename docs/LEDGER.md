@@ -31,6 +31,21 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+432. DONE **2026-12-20 (decision-only wallpaper mode works one stage at a time; commit in this entry's commit).**
+   ORDER (operator): "in the future we do it by stages; reorient the image to pre-cleaning for this set of images;
+   and when we run out, to a black screen or something noticeable, we can do the cleaning audit".
+   CODE (tools/lw_wallpaper_rotate.py): `review-mode on [--stage first|clean|final|last]` (default: the stored
+   stage, first the first time), `review-mode next-stage` (first -> clean -> final -> last -> first) and a
+   right-click "Decision-only: next stage" entry; the mode label reads "Decision-only: first-pass (N left)" and is
+   refreshed after every tick / Next / mode change. Tick, Next, the advance after a click and Previous show only
+   that stage's waiting pictures. An empty stage sets a solid black PNG at the screen size (GetSystemMetrics,
+   DPI-aware; fallback 2560x1440) written to ops/runtime/wallpaper_stage_done_<w>x<h>.png (untracked, never in
+   the rotation folder); it stays until the stage changes, a picture of that stage arrives (then resumes) or the
+   mode goes off. Approve / Reject on the black screen do nothing and pop nothing. Every mode change ticks at once,
+   so an empty stage goes black immediately and off returns to the deck. The empty-queue popup is gone (the
+   black screen is the signal); `status` names the stage, its count and "stage done: black screen".
+   TESTS: tests/test_lw_wallpaper_review_mode.py rewritten RED first (15 errors: no screen_size), then green;
+   test_lw_shortcut_advance menu labels gain the next-stage entry.
 431. DONE **2026-12-20 (reject-shown --dry-run no longer refuses "milestone not preserved"; commit in this entry's commit).**
    ROOT CAUSE: cmd_reject_shown archives each unpreserved stale milestone into 9.Image Backup, then calls
    cmd_reopen, whose guard re-reads the backup from disk. In a dry run Ops.safe_copy only plans the copy, so the

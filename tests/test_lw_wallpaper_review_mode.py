@@ -1,8 +1,11 @@
-"""Decision-only wallpaper mode (operator order 2026-12-20, "review-mode").
+"""Decision-only wallpaper mode (operator orders 2026-12-20, "review-mode").
 
 While the mode is on, every advance shows only pictures waiting for a
-decision (needauth), finals first, then cleaning, then first pass, presort
-"recommended" first within a stage, none repeated until all were shown.
+decision (needauth) in ONE stage (first, clean, final or last), presort
+"recommended" first, none repeated until all were shown. When the stage has
+nothing waiting, a solid black wallpaper at the screen size says "stage done"
+until the operator switches stage, a new picture of that stage arrives, or
+the mode is turned off.
 """
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 from tools import lw_wallpaper_rotate as rot  # noqa: E402
 
 STAGE_DIR = {"first": "1.First Pass Scratch", "clean": "3.Cleaning Scratch",
-             "final": "5.Final Scratch"}
+             "final": "5.Final Scratch", "last": "7.Last Scratch"}
 
 
 @pytest.fixture(autouse=True)
@@ -29,6 +32,9 @@ def _isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(rot, "set_wallpaper", _never)
     monkeypatch.setattr(rot, "_notify", _never)
     monkeypatch.setattr(rot, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(rot, "screen_size", lambda: (40, 20))
+    hive = FakeHive()
+    monkeypatch.setattr(rot, "WinregHive", lambda: hive)
 
 
 class Recorder:
@@ -108,94 +114,192 @@ def _ticks(desk, n):
     return out
 
 
-def test_mode_shows_only_waiting_in_stage_and_presort_order(desk):
+def _black(desk):
+    return rot.stage_done_path(desk.cfg, (40, 20))
+
+
+def _empty_first(desk):
+    for slug in ("f1", "f2", "f3"):
+        p = desk.waiting[slug]
+        p.rename(p.with_name(p.name.replace("needauth", "done")))
+
+
+def test_on_defaults_to_stage_first_and_shows_only_that_stage(desk):
     assert rot.set_review_mode(desk.cfg, True, hive=FakeHive()) == 0
-    picks = _ticks(desk, 5)
-    assert picks == ["fa_finalneedauth.png", "cb_cleanneedauth.png", "ca_cleanneedauth.png",
+    assert rot.load_review_mode(desk.cfg)["stage"] == "first"
+    picks = _ticks(desk, 4)
+    # f3's rotation copy holds other bytes: skipped; f2 copied in
+    assert picks == ["f1_firstneedauth.png", "f2_firstneedauth.png",
                      "f1_firstneedauth.png", "f2_firstneedauth.png"]
-    # f2 was missing from the rotation: copied in, same bytes, nothing removed
     assert (desk.pics / "f2_firstneedauth.png").read_bytes() == \
         desk.waiting["f2"].read_bytes()
     assert (desk.pics / "f3_firstneedauth.png").read_bytes() == b"other bytes"
     assert (desk.pics / "other.png").is_file()
 
 
-def test_no_repeat_until_every_waiting_picture_was_shown(desk):
-    rot.set_review_mode(desk.cfg, True, hive=FakeHive())
-    picks = _ticks(desk, 7)
-    assert len(set(picks[:5])) == 5
-    assert picks[5:] == ["fa_finalneedauth.png", "cb_cleanneedauth.png"]
+def test_clean_stage_in_presort_order_and_no_repeat_until_all_shown(desk):
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="clean")
+    assert _ticks(desk, 3) == ["cb_cleanneedauth.png", "ca_cleanneedauth.png",
+                               "cb_cleanneedauth.png"]
 
 
-def test_empty_queue_leaves_the_wallpaper_and_notices_once(desk):
-    rot.set_review_mode(desk.cfg, True, hive=FakeHive())
-    for p in desk.waiting.values():
-        p.rename(p.with_name(p.name.replace("needauth", "done")))
+def test_bad_stage_is_refused(desk):
+    with pytest.raises(ValueError):
+        rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="bogus")
+
+
+def test_empty_stage_sets_a_black_screen_once_at_screen_size(desk):
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="first")
+    _empty_first(desk)
     assert rot.tick(desk.cfg, set_wallpaper_fn=desk.rec) == (0, None)
-    assert desk.rec.calls == []
-    assert rot.take_review_notice(desk.cfg) == rot.EMPTY_NOTICE
-    assert rot.take_review_notice(desk.cfg) == ""
+    black = _black(desk)
+    assert desk.rec.calls == [black.name]
+    from PIL import Image
+    with Image.open(black) as im:
+        assert im.size == (40, 20)
+        assert im.convert("RGB").getextrema() == ((0, 0), (0, 0), (0, 0))
+    # a runtime path, never the rotation folder
+    assert black.parent == Path(desk.cfg["state_path"]).parent
+    assert not any(p.name == black.name for p in desk.pics.iterdir())
     assert rot.tick(desk.cfg, set_wallpaper_fn=desk.rec) == (0, None)
-    assert rot.take_review_notice(desk.cfg) == ""  # one notice, not one per tick
     code, msg = rot.navigate(desk.cfg, 1, set_wallpaper_fn=desk.rec)
-    assert desk.rec.calls == [] and code == 0 and msg == rot.EMPTY_NOTICE
+    assert (code, msg) == (0, "")
+    code, msg = rot.navigate(desk.cfg, -1, set_wallpaper_fn=desk.rec)
+    assert (code, msg) == (0, "")
+    assert desk.rec.calls == [black.name]  # it stays; no popup, no re-set
 
 
-def test_toggle_status_and_menu_label(desk, capsys):
-    hive = FakeHive()
-    base = rot.MENU_BASE + "\\LWReviewMode"
-    assert rot.install_menu("install", hive, "pyw", "s.py",
-                            review_on=rot.review_mode_on(desk.cfg)) == 0
-    assert hive.get(base, "MUIVerb") == "Decision-only wallpapers: off"
-    assert hive.get(base + "\\command", "").endswith("review-mode toggle --notify")
+def test_black_screen_resumes_when_a_new_picture_of_the_stage_arrives(desk):
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="first")
+    _empty_first(desk)
+    rot.tick(desk.cfg, set_wallpaper_fn=desk.rec)
+    _put(desk.images, "clean", "cz", "needauth")  # another stage: still black
+    assert rot.tick(desk.cfg, set_wallpaper_fn=desk.rec) == (0, None)
+    _put(desk.images, "first", "f9", "needauth")
+    assert rot.tick(desk.cfg, set_wallpaper_fn=desk.rec) == (0, "f9_firstneedauth.png")
+    assert rot.load_review_mode(desk.cfg)["empty"] is False
+
+
+def test_switching_stage_leaves_the_black_screen(desk):
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="first")
+    _empty_first(desk)
+    rot.tick(desk.cfg, set_wallpaper_fn=desk.rec)
+    assert rot.review_next_stage(desk.cfg, hive=FakeHive()) == (0, "clean")
+    assert rot.tick(desk.cfg, set_wallpaper_fn=desk.rec) == (0, "cb_cleanneedauth.png")
+
+
+def test_next_stage_order_wraps(desk):
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="first")
+    got = [rot.review_next_stage(desk.cfg, hive=FakeHive())[1] for _ in range(4)]
+    assert got == ["clean", "final", "last", "first"]
+
+
+def test_clicks_on_the_black_screen_do_nothing_and_pop_nothing(desk, monkeypatch, capsys):
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="first")
+    _empty_first(desk)
+    rot.tick(desk.cfg, set_wallpaper_fn=desk.rec)
+    black = _black(desk)
+    def _boom(*_a, **_k):
+        raise AssertionError("no pipeline call on the black screen")
+    code, msg = rot.decide_current(desk.cfg, "approve", images_dir=desk.images,
+                                   shown_fn=lambda: str(black), pipeline_fn=_boom,
+                                   set_wallpaper_fn=desk.rec)
+    assert (code, msg) == (0, "")
+    assert not rot.queue_path(desk.cfg).exists() or \
+        rot.queue_path(desk.cfg).read_text() == ""
+    monkeypatch.setattr(rot, "load_config", lambda p: desk.cfg)
+    monkeypatch.setattr(rot, "get_wallpaper", lambda: str(black))
+    for verb in ("approve-current", "reject-current"):
+        assert rot.main([verb, "--notify"]) == 0  # _notify raises if called
+
+
+def test_picking_an_empty_stage_shows_black_at_once_and_status_says_so(
+        desk, monkeypatch, capsys):
+    monkeypatch.setattr(rot, "load_config", lambda p: desk.cfg)
+    monkeypatch.setattr(rot, "set_wallpaper", desk.rec)
+    assert rot.main(["review-mode", "on", "--stage", "last"]) == 0
+    assert desk.rec.calls == [_black(desk).name]
+    capsys.readouterr()
+    assert rot.main(["review-mode", "status"]) == 0
+    out = capsys.readouterr().out
+    assert "stage last" in out and "0 waiting" in out and "black screen" in out
+
+
+def test_cli_on_stage_shows_the_stage_at_once_and_status_counts(desk, monkeypatch, capsys):
+    monkeypatch.setattr(rot, "load_config", lambda p: desk.cfg)
+    monkeypatch.setattr(rot, "set_wallpaper", desk.rec)
+    assert rot.main(["review-mode", "on", "--stage", "first"]) == 0
+    assert desk.rec.calls == ["f1_firstneedauth.png"]
+    capsys.readouterr()
+    assert rot.main(["review-mode", "status"]) == 0
+    out = capsys.readouterr().out
+    assert "on" in out and "stage first" in out and "3 waiting" in out
+    assert "black screen" not in out
+    assert rot.main(["review-mode", "next-stage"]) == 0
+    assert rot.load_review_mode(desk.cfg)["stage"] == "clean"
+    assert desk.rec.calls[-1] == "cb_cleanneedauth.png"
+
+
+def test_off_restores_the_deck_at_once(desk, monkeypatch):
+    monkeypatch.setattr(rot, "load_config", lambda p: desk.cfg)
+    monkeypatch.setattr(rot, "set_wallpaper", desk.rec)
+    _empty_first(desk)
+    rot.main(["review-mode", "on", "--stage", "first"])
+    assert desk.rec.calls == [_black(desk).name]
+    assert rot.main(["review-mode", "off"]) == 0
     assert rot.review_mode_on(desk.cfg) is False
-    rot.set_review_mode(desk.cfg, True, hive=hive)
-    assert rot.review_mode_on(desk.cfg) is True
-    assert hive.get(base, "MUIVerb") == "Decision-only wallpapers: on"
-    assert rot.install_menu("check", hive, "pyw", "s.py", review_on=True) == 0
-    counts = rot.review_counts(desk.cfg)
-    assert counts == {"final": 1, "clean": 2, "first": 3}
-    rot.set_review_mode(desk.cfg, False, hive=hive)
-    assert hive.get(base, "MUIVerb") == "Decision-only wallpapers: off"
-    raw = json.loads(rot.review_mode_path(desk.cfg).read_text(encoding="ascii"))
-    assert raw["on"] is False
-
-
-def test_off_is_the_plain_deck(desk):
-    rot.set_review_mode(desk.cfg, True, hive=FakeHive())
-    rot.set_review_mode(desk.cfg, False, hive=FakeHive())
+    assert len(desk.rec.calls) == 2 and desk.rec.calls[-1] != _black(desk).name
     picks = _ticks(desk, 9)
     assert "other.png" in picks and "nw_firstinitial.png" in picks
 
 
-def test_previous_skips_pictures_no_longer_waiting(desk):
-    rot.set_review_mode(desk.cfg, True, hive=FakeHive())
+def test_menu_label_shows_stage_and_count_and_next_stage_entry(desk):
+    hive = FakeHive()
+    base = rot.MENU_BASE + "\\LWReviewMode"
+    nxt = rot.MENU_BASE + "\\LWReviewNextStage"
+    assert rot.install_menu("install", hive, "pyw", "s.py") == 0
+    assert hive.get(base, "MUIVerb") == "Decision-only wallpapers: off"
+    assert hive.get(base + "\\command", "").endswith("review-mode toggle --notify")
+    assert hive.get(nxt + "\\command", "").endswith("review-mode next-stage --notify")
+    rot.set_review_mode(desk.cfg, True, hive=hive, stage="first")
+    assert hive.get(base, "MUIVerb") == "Decision-only: first-pass (3 left)"
+    assert rot.install_menu("check", hive, "pyw", "s.py",
+                            review_text=rot.review_label_for(desk.cfg)) == 0
+    rot.tick(desk.cfg, set_wallpaper_fn=desk.rec, hive=hive)
+    desk.waiting["f1"].rename(desk.waiting["f1"].with_name("f1_firstdone.png"))
+    rot.tick(desk.cfg, set_wallpaper_fn=desk.rec, hive=hive)
+    assert hive.get(base, "MUIVerb") == "Decision-only: first-pass (2 left)"
+    rot.review_next_stage(desk.cfg, hive=hive)
+    assert hive.get(base, "MUIVerb") == "Decision-only: cleaning (2 left)"
+    rot.set_review_mode(desk.cfg, False, hive=hive)
+    assert hive.get(base, "MUIVerb") == "Decision-only wallpapers: off"
+
+
+def test_previous_stays_in_the_stage(desk):
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="clean")
     state = rot.default_state(str(desk.pics))
-    for name in ("fa_finalneedauth.png", "other.png", "cb_cleanneedauth.png"):
+    for name in ("cb_cleanneedauth.png", "fa_finalneedauth.png", "other.png",
+                 "ca_cleanneedauth.png"):
         rot._remember(state, desk.pics, name)
-    state["last_shown"] = "cb_cleanneedauth.png"
+    state["last_shown"] = "ca_cleanneedauth.png"
     rot.save_state(desk.cfg["state_path"], state)
     code, msg = rot.navigate(desk.cfg, -1, set_wallpaper_fn=desk.rec)
-    assert code == 0 and desk.rec.calls == ["fa_finalneedauth.png"]
+    assert code == 0 and desk.rec.calls == ["cb_cleanneedauth.png"]
 
 
 def test_a_picture_decided_mid_queue_drops_out(desk):
-    rot.set_review_mode(desk.cfg, True, hive=FakeHive())
-    assert _ticks(desk, 1) == ["fa_finalneedauth.png"]
-    cb = desk.waiting["cb"]
-    cb.rename(cb.with_name("cb_cleandone.png"))  # approved meanwhile
-    picks = _ticks(desk, 4)
-    assert "cb_cleanneedauth.png" not in picks
-    assert picks[0] == "ca_cleanneedauth.png"
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="first")
+    assert _ticks(desk, 1) == ["f1_firstneedauth.png"]
+    f2 = desk.waiting["f2"]
+    f2.rename(f2.with_name("f2_firstdone.png"))  # approved meanwhile
+    code, pick = rot.tick(desk.cfg, set_wallpaper_fn=desk.rec)
+    assert (code, pick) == (0, None)  # f1 is the only one left: it stays
+    assert desk.rec.calls == ["f1_firstneedauth.png"]
 
 
-def test_cli_review_mode_on_off_status(desk, monkeypatch, capsys):
+def test_tick_on_an_empty_stage_pops_no_notice(desk, monkeypatch, capsys):
     monkeypatch.setattr(rot, "load_config", lambda p: desk.cfg)
-    monkeypatch.setattr(rot, "WinregHive", FakeHive)
-    assert rot.main(["review-mode", "on"]) == 0
-    assert rot.review_mode_on(desk.cfg) is True
-    assert rot.main(["review-mode", "status"]) == 0
-    out = capsys.readouterr().out
-    assert "on" in out and "final 1" in out and "clean 2" in out and "first 3" in out
-    assert rot.main(["review-mode", "toggle"]) == 0
-    assert rot.review_mode_on(desk.cfg) is False
+    monkeypatch.setattr(rot, "set_wallpaper", desk.rec)
+    rot.set_review_mode(desk.cfg, True, hive=FakeHive(), stage="last")
+    assert rot.main(["tick"]) == 0  # _notify raises if called
+    assert rot.main(["next", "--notify"]) == 0

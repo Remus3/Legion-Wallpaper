@@ -35,6 +35,9 @@ Usage:
                                             desktop right-click Approve / Reject /
                                             Previous / Next
   lw_wallpaper_rotate.py undo <slug|last>   put the newest desktop decision back
+  lw_wallpaper_rotate.py review-mode on [--stage first|clean|final|last]
+                                            decision-only, one stage at a time;
+                                            off | toggle | next-stage | status
 """
 from __future__ import annotations
 
@@ -388,7 +391,8 @@ def _run_sync(config, source_dir, sync_fn=None) -> None:
         _log(f"library sync failed: {type(exc).__name__}: {exc}")
 
 
-def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn=None):
+def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn=None,
+         hive=None):
     """Advance one image. Returns (exit_code, pick_or_None)."""
     if dry_run:
         return _tick_locked(config, dry_run=True, rng=rng)
@@ -400,11 +404,14 @@ def tick(config, dry_run: bool = False, rng=None, set_wallpaper_fn=None, sync_fn
                 code, _ = drain_queue(config, set_wallpaper_fn=set_wallpaper_fn,
                                       sync_fn=sync_fn, rng=rng)
                 return code, load_state(_state_path(config)).get("last_shown")
-            return _tick_locked(config, rng=rng, set_wallpaper_fn=set_wallpaper_fn,
-                                sync_fn=sync_fn)
+            result = _tick_locked(config, rng=rng, set_wallpaper_fn=set_wallpaper_fn,
+                                  sync_fn=sync_fn)
     except _lock_busy():
         _log("tick skipped: rotation lock busy")
         return 1, None
+    if review_mode_on(config):
+        refresh_review_label(config, hive)
+    return result
 
 
 def _tick_locked(config, dry_run=False, rng=None, set_wallpaper_fn=None, sync_fn=None,
@@ -557,8 +564,9 @@ def navigate(config, direction, rng=None, set_wallpaper_fn=None, sync_fn=None):
                 if code == 0 and pick is None:
                     return 0, ""
             if code == 0 and pick is None and review_mode_on(config):
-                # Nothing else waits: the picture stays. Empty: the notice.
-                return 0, EMPTY_NOTICE if load_review_mode(config)["empty"] else ""
+                # Nothing else waits in the stage: the picture (or the black
+                # "stage done" screen) stays. No popup: the screen says it.
+                return 0, ""
             if code != 0 or pick is None:
                 return code or 1, "could not change the wallpaper (see logs)"
             if direction > 0:
@@ -569,14 +577,25 @@ def navigate(config, direction, rng=None, set_wallpaper_fn=None, sync_fn=None):
 
 
 # ------------------------------------------------ decision-only mode (review)
-# Operator order 2026-12-20: "temporarily, only show the backgrounds needing a
-# decision". While on, every advance (tick, Next, the advance after a click)
-# shows only pictures waiting for approval whose rotation copy holds the
-# pipeline's bytes; latest stage first, presort "recommended" first within a
-# stage, none repeated until all were shown. Off: the deck, untouched.
+# Operator orders 2026-12-20: "temporarily, only show the backgrounds needing a
+# decision", then "we do it by stages ... when we run out, to a black screen".
+# While on, every advance (tick, Next, the advance after a click, Previous)
+# shows only pictures of ONE stage waiting for approval whose rotation copy
+# holds the pipeline's bytes; presort "recommended" first, none repeated until
+# all were shown. An empty stage puts a solid black wallpaper at the screen
+# size (a runtime file, never in the rotation folder) until the stage is
+# switched, a picture of that stage arrives, or the mode is turned off.
+# Off: the deck, untouched.
 EMPTY_NOTICE = "No wallpapers waiting for a decision"
 REVIEW_STAGE_ORDER = ("last", "final", "clean", "first")
+REVIEW_STAGES = ("first", "clean", "final", "last")  # the operator's order
+REVIEW_STAGE_LABEL = {"first": "first-pass", "clean": "cleaning",
+                      "final": "final-pass", "last": "last-pass"}
 REVIEW_MENU_KEY = "LWReviewMode"
+REVIEW_NEXT_KEY = "LWReviewNextStage"
+STAGE_DONE_STEM = "wallpaper_stage_done"
+SM_CXSCREEN, SM_CYSCREEN = 0, 1
+FALLBACK_SCREEN = (2560, 1440)
 
 
 def review_mode_path(config) -> Path:
@@ -584,7 +603,7 @@ def review_mode_path(config) -> Path:
 
 
 def load_review_mode(config) -> dict:
-    mode = {"on": False, "shown": [], "empty": False, "notice_due": False}
+    mode = {"on": False, "stage": "first", "shown": [], "empty": False}
     try:
         data = json.loads(review_mode_path(config).read_text(encoding="ascii"))
     except (OSError, ValueError):
@@ -592,7 +611,8 @@ def load_review_mode(config) -> dict:
     if isinstance(data, dict):
         mode["on"] = data.get("on") is True
         mode["empty"] = data.get("empty") is True
-        mode["notice_due"] = data.get("notice_due") is True
+        if data.get("stage") in REVIEW_STAGES:
+            mode["stage"] = data["stage"]
         shown = data.get("shown")
         if isinstance(shown, list):
             mode["shown"] = [s for s in shown if isinstance(s, str)]
@@ -612,42 +632,118 @@ def review_mode_on(config) -> bool:
     return load_review_mode(config)["on"]
 
 
-def review_label(on) -> str:
-    return f"Decision-only wallpapers: {'on' if on else 'off'}"
+def review_label(on, stage="first", left=0) -> str:
+    if not on:
+        return "Decision-only wallpapers: off"
+    return f"Decision-only: {REVIEW_STAGE_LABEL[stage]} ({left} left)"
 
 
-def set_review_mode(config, on, hive=None) -> int:
-    """Turn the mode on or off; a fresh round of the queue each time it is
-    turned on. The menu label is rewritten when the menu is installed."""
-    try:
-        with _rotation_lock(config, CLICK_LOCK_S):
-            save_review_mode(config, {"on": bool(on), "shown": [], "empty": False,
-                                      "notice_due": False})
-    except _lock_busy():
-        return 2
-    _log(f"review mode {'on' if on else 'off'}")
+def review_label_for(config) -> str:
+    mode = load_review_mode(config)
+    if not mode["on"]:
+        return review_label(False)
+    return review_label(True, mode["stage"], len(waiting_queue(config, mode["stage"])))
+
+
+def review_status_line(config) -> str:
+    mode = load_review_mode(config)
+    counts = review_counts(config)
+    others = ", ".join(f"{s} {counts.get(s, 0)}" for s in REVIEW_STAGES)
+    if not mode["on"]:
+        return f"review-mode: off - waiting {others}"
+    left = counts.get(mode["stage"], 0)
+    line = f"review-mode: on - stage {mode['stage']} - {left} waiting"
+    if not left:
+        line += " - stage done: black screen"
+    return line + f" (all stages: {others})"
+
+
+def refresh_review_label(config, hive=None) -> None:
+    """Rewrite the menu label (mode, stage, count) when the menu is installed."""
     try:
         hive = hive or WinregHive()
         key = f"{MENU_BASE}\\{REVIEW_MENU_KEY}"
-        if hive.get(key, "MUIVerb") is not None:
-            hive.set(key, "MUIVerb", review_label(on))
+        label = review_label_for(config)
+        current = hive.get(key, "MUIVerb")
+        if current is not None and current != label:
+            hive.set(key, "MUIVerb", label)
     except Exception as exc:  # noqa: BLE001 - the mode stands; the label is cosmetic
         _log(f"review menu label not updated: {type(exc).__name__}: {exc}")
+
+
+def set_review_mode(config, on, hive=None, stage=None) -> int:
+    """Turn the mode on or off, or switch stage; a fresh round each time.
+    Without a stage, on keeps the stage it had (first the first time)."""
+    if stage is not None and stage not in REVIEW_STAGES:
+        raise ValueError(f"unknown review stage: {stage}")
+    try:
+        with _rotation_lock(config, CLICK_LOCK_S):
+            stage = stage or load_review_mode(config)["stage"]
+            save_review_mode(config, {"on": bool(on), "stage": stage, "shown": [],
+                                      "empty": False})
+    except _lock_busy():
+        return 2
+    _log(f"review mode {'on' if on else 'off'} stage {stage}")
+    refresh_review_label(config, hive)
     return 0
 
 
-def take_review_notice(config) -> str:
-    """The empty-queue notice, once: returned and cleared."""
+def review_next_stage(config, hive=None) -> tuple:
+    """first -> clean -> final -> last -> first; turns the mode on.
+    Returns (code, new stage)."""
+    stage = load_review_mode(config)["stage"]
+    nxt = REVIEW_STAGES[(REVIEW_STAGES.index(stage) + 1) % len(REVIEW_STAGES)]
+    return set_review_mode(config, True, hive=hive, stage=nxt), nxt
+
+
+def screen_size() -> tuple:
+    """(width, height) of the primary screen in physical pixels."""
     try:
-        with _rotation_lock(config, CLICK_LOCK_S):
-            mode = load_review_mode(config)
-            if not mode["notice_due"]:
-                return ""
-            mode["notice_due"] = False
-            save_review_mode(config, mode)
-            return EMPTY_NOTICE
-    except _lock_busy():
-        return ""
+        user32 = ctypes.WinDLL("user32")
+        with contextlib.suppress(Exception):
+            user32.SetProcessDPIAware()
+        w, h = user32.GetSystemMetrics(SM_CXSCREEN), user32.GetSystemMetrics(SM_CYSCREEN)
+        if w > 0 and h > 0:
+            return int(w), int(h)
+    except Exception as exc:  # noqa: BLE001 - a fallback size still signals
+        _log(f"screen size unreadable: {type(exc).__name__}: {exc}")
+    return FALLBACK_SCREEN
+
+
+def stage_done_path(config, size) -> Path:
+    return _state_path(config).with_name(f"{STAGE_DONE_STEM}_{size[0]}x{size[1]}.png")
+
+
+def _black_png(width, height) -> bytes:
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+    raw = (b"\x00" + b"\x00" * (width * 3)) * height
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def stage_done_image(config) -> Path:
+    """The solid black "stage done" wallpaper at the screen size (made once)."""
+    size = screen_size()
+    path = stage_done_path(config, size)
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_bytes(_black_png(*size))
+        tmp.replace(path)
+    return path
+
+
+def is_stage_done_screen(config, shown) -> bool:
+    shown = Path(str(shown or "."))
+    return shown.name.lower().startswith(STAGE_DONE_STEM) and \
+        os.path.normcase(os.path.normpath(str(shown.parent))) == \
+        os.path.normcase(os.path.normpath(str(_state_path(config).parent)))
 
 
 def _images_dir(config) -> Path:
@@ -666,8 +762,9 @@ def _presort_recommended(config) -> set:
             if isinstance(r, dict) and r.get("bucket") == "recommended"}
 
 
-def waiting_queue(config) -> list:
-    """[(stage, slug, pipeline file)] waiting for a decision, in review order.
+def waiting_queue(config, stage=None) -> list:
+    """[(stage, slug, pipeline file)] waiting for a decision, in review order;
+    only `stage` when one is given.
 
     Waiting = the folder's best picture is its needauth (the rule
     classify_shown uses, so an approve click on it is an approve)."""
@@ -675,8 +772,8 @@ def waiting_queue(config) -> list:
     import lw_wallpaper_sync as wsync
     images = _images_dir(config)
     rec = _presort_recommended(config)
-    out = []
-    for stage in REVIEW_STAGE_ORDER:
+    only, out = stage, []
+    for stage in (REVIEW_STAGE_ORDER if only is None else (only,)):
         stage_dir = images / pl.SCRATCH_DIR[stage]
         if not stage_dir.is_dir():
             continue
@@ -727,7 +824,7 @@ def _root_copy_ok(source_dir, src, copy=True) -> bool:
 
 
 def _waiting_names(config) -> dict:
-    return {p.name: p for _, _, p in waiting_queue(config)}
+    return {p.name: p for _, _, p in waiting_queue(config, load_review_mode(config)["stage"])}
 
 
 def _not_waiting(config):
@@ -757,10 +854,11 @@ def _review_tick_locked(config, dry_run=False, set_wallpaper_fn=None, sync_fn=No
     state_path = _state_path(config)
     state = load_state(state_path, source_dir=str(source_dir))
     mode = load_review_mode(config)
-    queue = waiting_queue(config)
+    queue = waiting_queue(config, mode["stage"])
     names = {p.name for _, _, p in queue}
     shown = [n for n in mode["shown"] if n in names]
-    current = state.get("last_shown")
+    # On the black screen nothing of the stage is on show.
+    current = None if mode["empty"] else state.get("last_shown")
 
     def candidates(seen):
         return [p for _, _, p in queue if p.name not in seen and p.name != current
@@ -774,9 +872,13 @@ def _review_tick_locked(config, dry_run=False, set_wallpaper_fn=None, sync_fn=No
         pick = first_ok(set())
     if pick is None:
         if not queue and not mode["empty"] and not dry_run:
-            mode.update(empty=True, notice_due=True)
+            black = stage_done_image(config)
+            if not (set_wallpaper_fn or set_wallpaper)(str(black)):
+                _log(f"wallpaper not applied - stage done {black.name}")
+                return 1, None
+            mode.update(empty=True, shown=[])
             save_review_mode(config, mode)
-            _log("review mode: nothing waiting for a decision")
+            _log(f"review mode: stage {mode['stage']} done - black screen")
         return 0, None
     if dry_run:
         return 0, pick.name
@@ -957,6 +1059,8 @@ def capture(config, verb, shown_fn=None, now=None):
     import lw_pipeline as pl
     source_dir = _source_dir(config)
     on_screen = Path((shown_fn or get_wallpaper)() or ".")
+    if is_stage_done_screen(config, on_screen):
+        return None, ""  # the black "stage done" screen: nothing to decide
     if os.path.normcase(os.path.normpath(str(on_screen.parent))) != \
             os.path.normcase(os.path.normpath(str(source_dir))):
         return None, "the picture on screen was not set by the rotator"
@@ -1199,6 +1303,9 @@ def decide_current(config, verb, images_dir=None, shown_fn=None, pipeline_fn=Non
     Returns (code, message). A click whose row another process works (it held
     the lock) returns (0, ""): that process reports any failure."""
     row, why = capture(config, verb, shown_fn=shown_fn, now=now)
+    if row is None and not why:
+        _log(f"{verb}-current on the stage-done screen: nothing to decide")
+        return 0, ""
     if row is None:
         _log(f"{verb}-current refused: {why}")
         return 2, why
@@ -1331,9 +1438,11 @@ MENU = {"LWApproveWallpaper": ("Approve wallpaper", "approve-current", "imageres
         "LWRejectWallpaper": ("Reject wallpaper", "reject-current", "imageres.dll,229"),
         "LWPreviousWallpaper": ("Previous wallpaper", "previous", "imageres.dll,255"),
         "LWNextWallpaper": ("Next wallpaper", "next", "imageres.dll,280"),
-        # The label is rewritten with the state (review_label) on every toggle.
+        # The label is rewritten with the mode, stage and count (review_label).
         "LWReviewMode": ("Decision-only wallpapers: off", "review-mode toggle",
-                         "imageres.dll,76")}
+                         "imageres.dll,76"),
+        "LWReviewNextStage": ("Decision-only: next stage", "review-mode next-stage",
+                              "imageres.dll,76")}
 
 
 def menu_command(cmd, pythonw=None, script=None) -> str:
@@ -1344,12 +1453,12 @@ def menu_command(cmd, pythonw=None, script=None) -> str:
     return f'"{pythonw}" "{script}" {cmd} --notify'
 
 
-def menu_values(pythonw=None, script=None, review_on=False) -> dict:
+def menu_values(pythonw=None, script=None, review_text=None) -> dict:
     """{subkey: {value name: data}} the menu wants; "" is (Default)."""
     want = {}
     for key, (label, cmd, icon) in MENU.items():
         if key == REVIEW_MENU_KEY:
-            label = review_label(review_on)
+            label = review_text or review_label(False)
         want[key] = {"MUIVerb": label, "Icon": icon}
         want[key + "\\command"] = {"": menu_command(cmd, pythonw, script)}
     return want
@@ -1382,11 +1491,11 @@ class WinregHive:
 
 
 def install_menu(mode="install", hive=None, pythonw=None, script=None,
-                 review_on=False) -> int:
+                 review_text=None) -> int:
     # Approve / Reject run the same command as the two desktop shortcuts.
     """install (idempotent), uninstall, or check. 0 = in the wanted state."""
     hive = hive or WinregHive()
-    want = menu_values(pythonw, script, review_on)
+    want = menu_values(pythonw, script, review_text)
     if mode == "uninstall":
         for sub in sorted(want, key=len, reverse=True):  # command keys first
             hive.delete(f"{MENU_BASE}\\{sub}")
@@ -1618,8 +1727,10 @@ def main(argv=None) -> int:
     menu_mode.add_argument("--check", action="store_true")
     menu_mode.add_argument("--uninstall", action="store_true")
     review_p = sub.add_parser("review-mode",
-                              help="show only pictures waiting for a decision (on/off)")
-    review_p.add_argument("action", choices=("on", "off", "toggle", "status"))
+                              help="show only one stage's pictures waiting for a decision")
+    review_p.add_argument("action", choices=("on", "off", "toggle", "next-stage", "status"))
+    review_p.add_argument("--stage", choices=REVIEW_STAGES,
+                          help="the one stage to review (on / toggle); default: the last one")
     review_p.add_argument("--notify", action="store_true",
                           help="message box with the new state (the menu passes it)")
     # SUPPRESS on the subcommand copies so a --config given BEFORE the
@@ -1647,7 +1758,6 @@ def main(argv=None) -> int:
                 lw_runlog.record(TASK_NAME, started, "partial", "no images to show")
             else:
                 lw_runlog.record(TASK_NAME, started, "ok", "")
-            _show_review_notice(cfg, True)
         return code
     if args.cmd == "status":
         for line in status(cfg):
@@ -1662,35 +1772,36 @@ def main(argv=None) -> int:
         print(f"{args.cmd}: {message}")
         if args.notify and code != 0:
             _notify(message)
-        _show_review_notice(cfg, args.notify)
         return code
     if args.cmd == "install-shortcuts":
         return install_shortcuts()
     if args.cmd in ("next", "previous"):
         code, message = navigate(cfg, 1 if args.cmd == "next" else -1)
-        if take_review_notice(cfg) or message == EMPTY_NOTICE:
-            print(EMPTY_NOTICE)  # a click on an empty queue says so, once
-            if args.notify:
-                _notify(EMPTY_NOTICE)
-            return code
+        if code == 0 and review_mode_on(cfg):
+            refresh_review_label(cfg)
         if message:
             print(f"{args.cmd}: {message}")
         if args.notify and code != 0:
             _notify(message)
         return code
     if args.cmd == "review-mode":
-        on = review_mode_on(cfg)
         if args.action != "status":
-            on = {"on": True, "off": False, "toggle": not on}[args.action]
-            if set_review_mode(cfg, on) != 0:
+            if args.action == "next-stage":
+                code, _ = review_next_stage(cfg)
+            else:
+                on = {"on": True, "off": False,
+                      "toggle": not review_mode_on(cfg)}[args.action]
+                code = set_review_mode(cfg, on, stage=args.stage)
+            if code != 0:
                 print("review-mode: the rotation is busy - try again")
                 return 2
-        counts = review_counts(cfg)
-        line = (f"review-mode: {'on' if on else 'off'} - waiting "
-                + ", ".join(f"{s} {counts.get(s, 0)}" for s in REVIEW_STAGE_ORDER))
+            # Show the stage (or the black screen, or the deck) at once.
+            tick(cfg)
+            refresh_review_label(cfg)
+        line = review_status_line(cfg)
         print(line)
         if args.notify:
-            _notify(review_label(on) + ("\n" + EMPTY_NOTICE if on and not counts else ""))
+            _notify(line)
         return 0
     if args.cmd == "undo":
         code, message = undo(cfg, args.which)
@@ -1699,17 +1810,8 @@ def main(argv=None) -> int:
     if args.cmd == "install-menu":
         return install_menu("check" if args.check else
                             "uninstall" if args.uninstall else "install",
-                            review_on=review_mode_on(cfg))
+                            review_text=review_label_for(cfg))
     return uninstall()
-
-
-def _show_review_notice(cfg, notify) -> None:
-    """The empty-queue notice, once per empty spell."""
-    notice = take_review_notice(cfg)
-    if notice:
-        print(notice)
-        if notify:
-            _notify(notice)
 
 
 if __name__ == "__main__":
