@@ -31,6 +31,16 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+426. DONE **2026-12-19 (MAIN DRIVE s93: SOURCE-UPGRADES, purchased re-sources, reopen archive fix 69a60a9).**
+   reopen --source unlinked the carried _initial unchecked (6 of 25 live slugs had no backup copy); it now archives
+   those bytes to Image Backup first (TDD, tests/test_lw_pipeline_reopen.py). 25 SOURCE_UPGRADE copies (art match
+   eyeballed on all 30) reopened cleaning-done -> first and first-passed; 3 purchased clean originals likewise
+   (dark-cosmic-ahri, mecha-ahri, yuumi-dmax7wo), G1 PASS. 5 slugs already at needauth left for the operator.
+   One concurrent operator approve raced a save-working (retry passed; PIPE-SCAN-RACE). Operator APPROVE_FIRST
+   logged, presort pairs 1: W51-LW-1 done. Review pages 928. CI 321fe08 green (carries 69a60a9). Local suite under
+   the GPU batch: parallel 4842 passed 18 skipped; serial pass hit a timeout in the identity-history test, which
+   passed alone (26 passed 1 skipped).
+
 425. DONE **2026-12-19 (session 105 inbox triage: 6 unread MAIN items, all already enacted and answered; no new work).**
    verify_main MATCH on the 4 notes; both kit bundles (v37, v38) verified at KIT-COMMIT (bundle_verified True).
    v37 FIX 2026-12-07-2300: enacted-already (9f8986d, LEDGER 421), ANSWER 2026-12-08-0420 reached MAIN 1/1.

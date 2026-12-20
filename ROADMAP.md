@@ -511,13 +511,12 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
 
 ## Now
 
-- **W51-LW-1 - BUILT, AWAITING THE FIRST OPERATOR CLICK (2026-12-19, MAIN ORDER W51).** Judge the wallpaper on
-  screen: `lw_wallpaper_rotate.py approve-current` / `reject-current` and two desktop shortcuts. Done when
-  one click writes an operator line in PIPELINE_LOG.md and `lw_presort agreement` shows 1 or more pairs.
+- **W51-LW-1 - DONE 2026-12-19 (MAIN ORDER W51).** Operator APPROVE_FIRST line in PIPELINE_LOG.md
+  (2026-12-20T02:34Z) and `lw_presort agreement` shows 1 pair.
 
 - **W51-LW-2 - PAGES BUILT; PRE-SORT OF THE 12-07 BATCH OPEN (2026-12-19, MAIN ORDER W51).** The first-pass
   batch end rebuilds the review pages (50 slugs each) and re-runs the pre-sort. Open: the pre-sort record
-  still covers the 217 slugs of 12-07; run `python tools/lw_presort.py --progress presort` supervised
+  still covers the 217 slugs of 12-07 (928 waiting on 12-19); run `python tools/lw_presort.py --progress presort` supervised
   (75 min for 217 slugs, so about 5 h for 901), or let the next batch end do it.
 
 - **W51-LW-3 - DONE 2026-12-19 (MAIN ORDER W51).** The hand-off WAITING line is counted from disk by
