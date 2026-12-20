@@ -1099,7 +1099,7 @@ def rotate_backup_generation(ops, backup_dir, name, superseded_hash):
     return dest
 
 
-def cmd_reopen(ctx, slug, to_stage, source, source_url, yes):
+def cmd_reopen(ctx, slug, to_stage, source, source_url, yes, planned=()):
     """Send a slug back to an earlier scratch stage to be reworked.
 
     The reverse move the pipeline never had. The guard that matters: reopening
@@ -1148,6 +1148,9 @@ def cmd_reopen(ctx, slug, to_stage, source, source_url, yes):
         for p in backup.iterdir():
             if p.is_file() and p.name not in SIDECAR_NAMES:
                 preserved.add(sha256_file(p))
+    # A caller that archives first (reject-shown) passes what it copied: in a
+    # dry run that copy is only planned, and it still counts as preserved.
+    preserved |= set(planned)
     unpreserved = []
     for p in stale:
         m = parse_milestone(p.name)
@@ -1698,7 +1701,7 @@ def cmd_reject_shown(ctx, slug, name, note):
         for p in _stale_after(folder, slug, to_stage):
             if sha256_file(p) not in kept:
                 kept.add(ops.safe_copy(p, backup, next_archive_slot(backup, p.name).name))
-        cmd_reopen(ctx, slug, to_stage, source, None, True)
+        cmd_reopen(ctx, slug, to_stage, source, None, True, planned=kept)
     if ctx.dry:
         return 0
 

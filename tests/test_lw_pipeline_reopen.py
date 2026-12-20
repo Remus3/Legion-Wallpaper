@@ -226,3 +226,23 @@ def test_reopen_refuses_while_a_lock_is_held(root, capsys):
     assert run(root, "reopen", SLUG, "--to", "first", "--yes") == 2
     assert "lock" in capsys.readouterr().out.lower()
     assert (root / "4.Cleaning Done" / SLUG).is_dir()
+
+
+def _tree(root: Path) -> dict:
+    return {p.relative_to(root).as_posix(): p.read_bytes()
+            for p in root.rglob("*") if p.is_file()}
+
+
+def test_reject_shown_dry_run_plans_the_backup_it_would_make(root, capsys):
+    """reject-shown archives unpreserved milestones before its reopen; a dry
+    run skips that copy, so the reopen it plans must count those planned
+    copies as preserved instead of refusing "milestone not preserved"."""
+    _seed_cleaned(root, preserve=False)
+    before = _tree(root)
+    assert run(root, "reject-shown", SLUG, "--file", f"{SLUG}_cleandone.png",
+               "--dry-run") == 0
+    out = capsys.readouterr()
+    assert "not preserved" not in out.out + out.err
+    assert _tree(root) == before
+    # the real run, same tree, takes the same route
+    assert run(root, "reject-shown", SLUG, "--file", f"{SLUG}_cleandone.png") == 0

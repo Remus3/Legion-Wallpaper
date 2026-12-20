@@ -31,6 +31,13 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+431. DONE **2026-12-20 (reject-shown --dry-run no longer refuses "milestone not preserved"; commit in this entry's commit).**
+   ROOT CAUSE: cmd_reject_shown archives each unpreserved stale milestone into 9.Image Backup, then calls
+   cmd_reopen, whose guard re-reads the backup from disk. In a dry run Ops.safe_copy only plans the copy, so the
+   guard found nothing and refused. FIX: cmd_reopen takes `planned` (hashes the caller archived or plans to) and
+   counts them as preserved; reject-shown passes its `kept` set. Sibling check: reject-shown is the only caller
+   that archives before reopen. RED first: tests/test_lw_pipeline_reopen.py::
+   test_reject_shown_dry_run_plans_the_backup_it_would_make (failed with the refusal), then green.
 430. DONE **2026-12-20 (decision-only wallpaper mode + Leona approval undone; commit in this entry's commit).**
    UNDO (operator "undo last approval ; leona"): newest Leona approve = leona-by-stellastria-dm0rd6j-fullview,
    APPROVE_FIRST 2026-12-20T21:30:00Z (decision-log row; no other Leona approve near it). `lw_wallpaper_rotate.py
