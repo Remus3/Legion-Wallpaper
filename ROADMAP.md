@@ -759,15 +759,17 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
 ## Open items - High priority
 
 - **OPEN DETAIL-REPAIR (opened 2026-12-21, LEDGER 440).** Eyes, hands and blurred detail: census 85 images, 91
-  defects; pilot of 3 methods on 14 regions runs detached (progress detail-pilot.json). Next: pack, two blind
+  defects; pilot of 3 methods on 14 regions rendered 2026-12-21 (102 of 102). Next: pack, two blind
   reviewers, decide (NEXT.md in LW scratch detail-repair). ADR-014 stays Proposed.
 - **OPEN CLEAN-METHOD (opened 2026-12-21, LEDGER 440).** Recover art under DeviantArt credit text by inversion;
-  unproven, faint letters remain. 37 cleans are held on it (NEXT.md in LW scratch clean-method). Run after the pilot.
+  unproven, faint letters remain. 37 cleans are held on it (NEXT.md in LW scratch clean-method).
 - **OPEN RESIDUE (opened 2026-12-21, LEDGER 440).** 21 images in 4.Cleaning Done with severity 2-3 marks must be
   excluded before final targets are rebuilt; 14 jobs prepared, 14 need hand masks, 11 logo or copyright images wait
   for the operator (decisions.md in LW scratch residue-fix).
 - **OPEN HOOK-BASH (opened 2026-12-21, LEDGER 441).** Check whether the 2 bare `bash` hook commands in
   .claude/settings.json can resolve to the WSL launcher.
+- **OPEN GPU-TEST-LOCK (opened 2026-12-21, LEDGER 441).** test_worker_spandrel_branch_produces_both_variants times out
+  at 120 s when another LW job holds the GPU lock, and leaves its worker running. Fix test-first.
 - **DONE PIPE-SCAN-RACE 2026-12-20 (bc7f30a, LEDGER 437).** 12 missing decision rows backfilled.
 
 - **TODO FACE-BRINGUP (opened 2026-11-29, adjudicate-finalpass ruling, decision B; LEDGER

@@ -84,8 +84,8 @@ The live queue is now the channel, not the gates. In priority order:
 Attended. Shipped: 38a0668 85ccd8f (Dependabot 14/15), bc7f30a be94612 735ae61 5a69e58 81f15ce (pipeline fixes, 12
 decision rows backfilled), 5d2e0c9 829213c 8deea55 (tests, .ps1 LF), a57467c (ICC), aa94850 (kit v40). Images: final
 run 761 + 1 + 19 submitted; 10 crops and 29 of 30 re-sourced first passes submitted; cleaning 1 saved, 37 held.
-Waiting: first 39, clean 1, final 781. Nothing was approved by a tool. The detail-repair pilot was still running at
-/done (progress detail-pilot.json); do not stop it. Clean-method (credit inversion) is unproven.
+Waiting: first 39, clean 1, final 781. Nothing was approved by a tool. The detail-repair pilot finished during
+/done (102 of 102 renders); it still needs packing and a blind review. Clean-method (credit inversion) is unproven.
 Next: see LW-NEXT-SESSION.txt (3 open questions, the do-not-approve list). Do NOT redo: LEDGER 436-441.
 
 ## PREVIOUS SESSION (2026-12-20, session 106) - CI, Dependabot, lane landing, desktop review tooling, clean stage (LEDGER 427-434)

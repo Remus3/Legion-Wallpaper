@@ -4,7 +4,7 @@ SESSION: 108
 ANSWERS OWED: 0
 WAITING: 821 needauth files on disk (first 39, clean 1, final 781, last 0)
 KIT: v40 (ops/fleet_kit/MANIFEST.json)
-Task: read ops/loop/control/progress/detail-pilot.json; when it is done, follow the remaining steps in NEXT.md of LW scratch detail-repair. Put the three OPEN QUESTIONS below to the operator if he is present.
+Task: the detail-repair pilot is rendered; follow the remaining steps in NEXT.md of LW scratch detail-repair (pack, two blind reviewers, decide). Put the three OPEN QUESTIONS below to the operator if he is present.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live
   state before acting: schtasks LW-* state (incl. LW-PipelineBuild), LW Monitor :8901, IOPaint :8080, tailscale
@@ -21,7 +21,7 @@ Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LE
   Purchased clean originals sit at <console-drops> (never write a home path). Operator: no manual
   IOPaint by hand. Never put a 64-hex digest here.
   "Scratch <name>" below means the folder <name> under the LW scratch root (python tools/lw_paths.py scratch <name>).
-Acceptance: the pilot has a written decision (runs/decision.txt) or a diagnosed failure; every other item is acted on or carried with a reason.
+Acceptance: the detail-repair pilot has a written decision (runs/decision.txt) or a diagnosed failure; every other item is acted on or carried with a reason.
 OPERATOR WORDS, session 107 (relayed by the main session): "autonomous full machine all tools - frozen allowed - self-adjudication"; "yes redo is ok"
   (applied to 18 of 20 slugs; alphacoders 1226073 and astronaut-heimerdinger kept their current source); "self-adjudicate
   and assess with various methods" (the held cleans); and an eyes / hands / detail milestone with downloads, research and
@@ -34,14 +34,15 @@ OPEN QUESTIONS for the operator:
      erased art (4ec93b1f, 150-cleanup). Details: decisions.md in scratch residue-fix.
 CHECKLIST:
   - REVIEW: Operator reviews the waiting queues (counts on the WAITING line). Do NOT approve until fixed (all final stage): aurora-fanart, 4ec93b1f, alphacoders 641848, 663587, 685242, 874319, 946532. Look closely at: 5dd5d120 (teal), alphacoders 1330675, divine-achitect aurelion-soul (all first stage) and k-da-firestarter-akali dn5k457 (clean stage, low confidence: small clothing details lost). Never run a stage-moving job while he is clicking
-  - DETAIL-REPAIR: Pilot runs detached (supervisor PID 22964 at 2026-12-21 07:55, 102 renders, progress detail-pilot.json); do not stop it. Then pack, two blind reviewers who must not see NEXT.md or the key, then decide (NEXT.md in scratch detail-repair). Census of 85 images and 91 defects: scratch detail-census. ADR-014 stays Proposed
-  - CLEAN-METHOD: Test credit inversion further (NEXT.md in scratch clean-method); unproven, faint letters remain. Its jobs pause the pilot, so start only after the pilot ends
+  - DETAIL-REPAIR: The pilot finished 2026-12-21 08:53, 102 of 102 renders (progress detail-pilot.json done). Not packed or reviewed yet. Then pack, two blind reviewers who must not see NEXT.md or the key, then decide (NEXT.md in scratch detail-repair). Census of 85 images and 91 defects: scratch detail-census. ADR-014 stays Proposed
+  - CLEAN-METHOD: Test credit inversion further (NEXT.md in scratch clean-method); unproven, faint letters remain. The pilot it had to wait for has ended
   - HELD-CLEANS: 37 cleans held (results.jsonl in scratch clean-run-s107); clean-adjudication refusals (decisions.md in scratch clean-adjudication): 10 DO NOT RUN still in 3.Cleaning Scratch, plus dfz5w2g, dfzlox4, dfzypoo, dfzypou, dfzypp1 and image3 left held; 14 residue refusals need hand masks (scratch residue-fix)
   - HELD-FIRST: No usable crop or source: irelia diznju0, evelynn-grokvet dnciliv, tristana djllwjk, e2c77dcf. alphacoders 420408 fails lap_ratio (0.989 against 1). G1 fails without a better source: 1000040081, 18780985, 578eb097, dfffd167. 1d03bd50 duplicates the Psy Ops Samira already in 4.Cleaning Done: the operator should drop it. 10 slugs sit there after his own 2026-12-20 rejects (219-cleanup, akali-sfw, darkstar syndra, diana-prestige, glance-of-shadow, katarina dmm02aq, seraphine dms6kuc, sona dmiu77x, sona aw-dw-157, whispers-from-the-void)
   - FINAL-TARGETS: Before final targets are rebuilt, exclude the 21 images in 4.Cleaning Done with severity 2-3 marks (residue.jsonl in scratch residue-sweep, rows with driver_state "not a driver target") as well as skip.json in scratch final-run. 6 slugs in 5.Final Scratch have no needauth: 123f, 124f, 258-cleanup, 259f, fantasy-design dkdq5p7, xayah dm44iab
   - EYE-CANDIDATES: The 10 bad-eye candidates (docs/research/2026-12-07-bad-eye-candidates.md) are NOT in a review queue: all 10 read in 6.Final Done on 2026-12-21. A fix would need `lw_pipeline reopen <slug> --to final` after a repair method is accepted
   - CI-108: Read CI on the session 107 /done push tip (gh run list --branch main --limit 3)
-  - W51-LW-2: Presort the finals (GPU, several hours): `python tools/lw_presort.py --progress presort`; the 2026-12-20 record covered 217 images. Run it after the pilot ends
+  - W51-LW-2: Presort the finals (GPU, several hours): `python tools/lw_presort.py --progress presort`; the 2026-12-20 record covered 217 images
+  - GPU-TEST-LOCK: tests/test_lw_usm_halo_probe.py::test_worker_spandrel_branch_produces_both_variants waits on the GPU lock but dies at pytest's 120 s limit when another LW GPU job holds it, and leaves its worker running. It turned the first s107 /done suite red (275dbd2). Fix test-first: end the worker on timeout and decide what the test does when the lock is busy. Until then run no whole suite while a GPU job runs
   - HOOK-BASH: Check whether the 2 hook commands in .claude/settings.json that call bare `bash` can resolve to the WSL launcher (the test had that fault, 8deea55)
   - PS1-CRLF: tools/gemini_audit.ps1, headless_run.ps1 and weekly_hygiene_run.ps1 are still CRLF on disk (LF in the index); check them out again
   - BRANCHES: worktree-agent-a9756a5d, -aa91d67c and -af8dab80 are patch-identical to main (git cherry) but need a forced delete, so they were kept. Also kept: lane/pipeline-build-20261205, -20261212 and -20261219 (checked out in lane-0), dependabot/github_actions 25c580fd63, and the stale refs pr/5 and pr/6
@@ -65,7 +66,7 @@ Carried forward:
   - Session 107 facts for later: `fleet-identity-guard` is bypassed on every direct push (the push output says so). Images were
     uploaded to SauceNAO to look for unmarked sources. The saved DeviantArt token was used once by accident; the request was rejected.
     Worktree reap: reap applied: 1 removed, 1 kept, 0 listed (base main) - removed the merged bash-test-fix worktree, kept lane-0. Board render skipped (ops/status_board.json has no opt_in). restart_trigger.txt is present but
-    there is no ops/runtime/health.json (no LW runtime). Running at /done: the detail-repair pilot.
+    there is no ops/runtime/health.json (no LW runtime). Running at /done: none of this session's jobs (the detail-repair pilot ended at 08:53).
   - Operator rule (LEDGER 434): a watermark at first pass = approve; reject there only for upscale or crop problems.
   - Operator reported ref_181f repeat 2026-10-25 ~21:13Z; unconfirmed; PICKLOG shipped (9308fae) - ask operator for next repeat name+time and grep `pick ` in logs/.
   - Session 79 /done: INSPECT-A6B2 RETIRED (local tag archive/mig-1-v6-wip = b29005e, not pushed - public repo;
@@ -157,26 +158,26 @@ Operator asks (generated by tools/lw_ops_tasks.py from the open-task log; do not
   - vote.r4-ab vote/r4-ab: R4 blind A/B anime-lama vs LaMa ready but unvoted (0/19 at 2026-10-12; LEDGER 277)
       steps: 1) Start LW Monitor, open http://127.0.0.1:8901/ab, vote all 19 slugs, press Finish
       open first: Browser > http://127.0.0.1:8901/ab
-      last check: not done (19514 tries)
+      last check: not done (19525 tries)
       close: python tools/lw_ops_tasks.py done vote.r4-ab (closes only when its check passes)
   - visual.readback-2237-statusline visual/readback-2237-statusline: READBACK-2237 status-line half unverified since session 68 (LEDGER 289): acct2 status line must show and no [Legion] line
       steps: 1) Open a Claude session on account 2 and look at the status line; tell the next session 'readback 2237 ok' (it writes ops/runtime/readback-2237.ok) or describe what you see
       open first: Claude Code terminal (account 2) > status line
-      last check: not done (19514 tries)
+      last check: not done (19525 tries)
       close: python tools/lw_ops_tasks.py done visual.readback-2237-statusline (closes only when its check passes)
   - decision.d4-tag-archive decision/d4-tag-archive: D4 deletion floor: delete-or-keep the local-only tag archive/mig-1-v6-wip (abandoned MIG-1 v6 WIP b29005e, not reachable from main, never pushed; LEDGER 327)
       steps: 1) Tell the next session 'delete tag' (it runs git tag -d archive/mig-1-v6-wip) or 'keep tag' (it writes ops/runtime/d4-tag-archive-keep.ok)
       open first: Claude Code session > reply 'delete tag' or 'keep tag'
-      last check: not done (17770 tries)
+      last check: not done (17781 tries)
       close: python tools/lw_ops_tasks.py done decision.d4-tag-archive (closes only when its check passes)
   - physical.github-social-preview physical/github-social-preview: Upload docs/assets/lw-social-preview.png at GitHub repo Settings > General > Social preview (no API for it; LEDGER 388)
       steps: 1) Open Remus3/Legion-Wallpaper Settings > General, Social preview > Edit > Upload docs/assets/lw-social-preview.png
       open first: Browser > github.com Remus3/Legion-Wallpaper/settings
-      last check: not done (9562 tries)
+      last check: not done (9573 tries)
       close: python tools/lw_ops_tasks.py done physical.github-social-preview (closes only when its check passes)
   - physical.github-support-refresh physical/github-support-refresh: Ask GitHub Support to refresh the contributors cache for Remus3/Legion-Wallpaper (sidebar still lists claude + dependabot[bot]; API shows only Remus3) and delete closed Dependabot PRs 1-9 to remove their refs (LEDGER 388)
       steps: 1) Open github.com/contact, repo Remus3/Legion-Wallpaper: request contributors cache refresh and deletion of closed Dependabot PRs 1-9; then create ops/runtime/github-support-refresh.ok
       open first: Browser > github.com/contact
-      last check: not done (9562 tries)
+      last check: not done (9573 tries)
       close: python tools/lw_ops_tasks.py done physical.github-support-refresh (closes only when its check passes)
   (end operator asks)

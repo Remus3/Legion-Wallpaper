@@ -39,6 +39,9 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    whether the harness can resolve them to WSL is not checked. Kit v40 is LEDGER 435 (aa94850, ci 50798544554 success).
    The undelivered 0720 "BLOCKED" answer to MAIN is retired in ops/answers_superseded.json: the 0621 "adopted" answer
    replaced it. Answers owed reads 0.
+   First /done suite on 275dbd2 was red: 5015 passed, 18 skipped, then the serial pass stopped in
+   test_lw_usm_halo_probe.py. Its worker waited on the GPU lock the detail-repair pilot held and hit the 120 s limit; the
+   leftover worker was ended by hand. Not a code regression; carried as GPU-TEST-LOCK. The suite was rerun with the GPU free.
 
 440. DONE **2026-12-21 (cleaning run on 38 slugs: 1 saved, 37 held; residue, detail and source surveys; no repo change).**
    Clean run (LW scratch clean-run-s107, results.jsonl): 38 first attempts, 26 slugs retried with narrower masks; saved 1
@@ -48,7 +51,7 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    in the final driver's skip.json nor finished, so they must be excluded before its targets are rebuilt.
    Residue fix (scratch residue-fix, decisions.md): 14 jobs prepared, 14 refused, 1 keep, 11 logo or copyright images for
    the operator; nothing run. Detail census (scratch detail-census): 85 images, 91 defects (70 eye, 11 residue, 6 hand,
-   4 face). Detail-repair pilot (14 regions, 3 methods, 102 renders) started detached; ADR-014 stays Proposed.
+   4 face). Detail-repair pilot (14 regions, 3 methods, 102 renders) finished 08:53, not yet reviewed; ADR-014 stays Proposed.
 
 439. DONE **2026-12-21 (FINAL-RUN finished; crops and re-sourced first passes; no repo change).**
    FINAL-RUN: 780 slugs, 761 submitted, 19 rejected on the ICC check (final-run.json; LW scratch final-run results.jsonl).
