@@ -1162,6 +1162,97 @@ def rotate_backup_generation(ops, backup_dir, name, superseded_hash):
     return dest
 
 
+def _first_swap_blocker(ctx, slug, folder):
+    """Why a slug in first scratch may NOT take a new source, or None."""
+    if slug_folders(ctx, slug, include_backup=False) != [folder]:
+        return "it also has a folder in a later stage"
+    man = load_manifest(folder)
+    if man is None:
+        return "it has no readable manifest, so the swap could not be recorded"
+    for p in sorted(folder.iterdir()):
+        m = parse_milestone(p.name) if p.is_file() else None
+        if m and (m["stage"] != "first" or m["phase"] not in ("initial", "working")):
+            return f"{p.name} is submitted or approved - that decision is the operator's"
+    for t in reversed(man.get("transitions", [])):
+        if t.get("op") == "REJECT":
+            return "an operator reject on it is still unanswered"
+        if t.get("op") in ("SUBMIT", "REOPEN", "REPLACE_SOURCE", "INTAKE"):
+            break
+    return None
+
+
+def _swap_first_source(ctx, slug, folder, source, source_url, yes):
+    """`reopen --to first --source` for a slug already in first scratch.
+
+    The folder stays where it is: the workings made from the old source go, the
+    new file becomes _firstinitial, and the records are the ones an ordinary
+    reopen writes. Without --yes it only prints the plan.
+    """
+    if not yes and not ctx.dry:
+        ctx = Ctx(ctx.root, dry=True)
+        print("reopen: plan only - pass --yes to replace the source")
+    src = Path(source)
+    if not src.is_file():
+        raise PipelineError(f"reopen: --source {source} not found", code=2)
+    if src.suffix.lower() not in IMAGE_EXTS:
+        raise PipelineError(f"reopen: --source {source} is not an image file", code=2)
+    if src.resolve().parent == folder.resolve():
+        raise PipelineError(
+            "reopen: --source is inside the slug folder this empties - copy it "
+            "elsewhere first", code=2)
+    ops = Ops(ctx.dry)
+    lock = acquire_lock(folder, ctx.dry)
+    try:
+        # under the lock: a submit cannot land between this check and the swap
+        blocker = _first_swap_blocker(ctx, slug, folder)
+        if blocker:
+            raise PipelineError(
+                f"reopen: {slug} cannot take a new source - {blocker}", code=2)
+        old = [p for p in sorted(folder.iterdir()) if parse_milestone(p.name)]
+        backup = ctx.root / BACKUP / slug
+        kept = {sha256_file(p) for p in backup.iterdir()
+                if p.is_file() and p.name not in SIDECAR_NAMES} \
+            if backup.is_dir() else set()
+        initial = milestone_name(slug, "first", "initial",
+                                 ext=src.suffix.lower().lstrip("."))
+        # The new file is on disk and verified before anything old is deleted.
+        incoming = f"{initial}.incoming"
+        if not ctx.dry:
+            (folder / incoming).unlink(missing_ok=True)  # left by a crashed swap
+        ops.safe_copy(src, folder, incoming)
+        for p in old:
+            if parse_milestone(p.name)["phase"] == "initial":
+                sha = sha256_file(p)
+                if sha not in kept:
+                    ops.mkdir(backup)
+                    ops.safe_copy(p, backup, next_archive_slot(backup, p.name).name)
+                elif not ctx.dry:
+                    rotate_backup_generation(ops, backup, p.name, sha)
+        for p in old:
+            ops.delete(p)
+        ops.rename(folder / incoming, folder / initial)
+        dropped = sum(parse_milestone(p.name)["phase"] == "working" for p in old)
+        if not ctx.dry:
+            record_replace_source(folder, folder / initial, source_url=source_url,
+                                  tool="reopen", note="source replaced in first scratch")
+            man = load_manifest(folder)
+            if source_url:
+                man["source_url"] = source_url
+            add_transition(man, "REOPEN", tool="reopen",
+                           params={"source_initial": initial},
+                           src=ctx.rel(folder), dst=ctx.rel(folder),
+                           note=f"first -> first; dropped {dropped} working file(s)")
+            ops.write_json(folder / "manifest.json", man)
+            ctx.log(slug, "REOPEN", SCRATCH_DIR["first"], SCRATCH_DIR["first"],
+                    sha256_file(folder / initial)[:12],
+                    note=f"source replaced; dropped {dropped} working file(s)")
+    finally:
+        release_lock(lock)
+    _emit(ctx, ops, f"reopen {slug} (new source in first scratch)")
+    refresh_state(ctx)
+    return 0
+
+
 def cmd_reopen(ctx, slug, to_stage, source, source_url, yes, planned=(),
                restored=False):
     """Send a slug back to an earlier scratch stage to be reworked.
@@ -1174,7 +1265,8 @@ def cmd_reopen(ctx, slug, to_stage, source, source_url, yes, planned=(),
 
     With --source the new file lands as the target stage's `_initial` and the
     swap is recorded as a REPLACE_SOURCE transition - never by rewriting the
-    INTAKE hash, for the reason record_replace_source documents.
+    INTAKE hash, for the reason record_replace_source documents. A slug still
+    in first scratch takes --source in place (_swap_first_source).
     """
     if to_stage not in STAGES:
         raise PipelineError(
@@ -1194,6 +1286,8 @@ def cmd_reopen(ctx, slug, to_stage, source, source_url, yes, planned=(),
             f"reopen: {slug} has a stage lock held at {ctx.rel(folder)} - "
             f"resolve that first", code=2)
     dest = ctx.root / SCRATCH_DIR[to_stage] / slug
+    if source is not None and to_stage == "first" and folder == dest:
+        return _swap_first_source(ctx, slug, folder, source, source_url, yes)
     if dest.exists():
         raise PipelineError(
             f"reopen: {ctx.rel(dest)} already exists", code=2)
@@ -2472,7 +2566,8 @@ def build_parser():
     s.add_argument("slug")
     s.add_argument("--to", default="first",
                    help=f"target scratch stage ({', '.join(STAGES)})")
-    s.add_argument("--source", help="replacement file for the stage _initial")
+    s.add_argument("--source", help="replacement file for the stage _initial; also "
+                   "works in place for an unsubmitted slug in first scratch")
     s.add_argument("--source-url", help="provenance URL for --source")
     s.add_argument("--yes", action="store_true",
                    help="confirm (a reopen drops stale milestones)")

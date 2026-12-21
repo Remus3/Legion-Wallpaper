@@ -246,3 +246,153 @@ def test_reject_shown_dry_run_plans_the_backup_it_would_make(root, capsys):
     assert _tree(root) == before
     # the real run, same tree, takes the same route
     assert run(root, "reject-shown", SLUG, "--file", f"{SLUG}_cleandone.png") == 0
+
+
+# ------------------------------------------- source swap inside first scratch
+# FIRST-SCRATCH-SWAP (2026-12-21): 14 slugs failed G1 on a poor source and sat
+# unsubmitted in 1.First Pass Scratch, where reopen --source refused them.
+
+OLD = b"old-dithered-source"
+NEW = b"new-better-source"
+
+
+def _seed_first_scratch(root: Path, *extra: str, backup: bytes = OLD) -> Path:
+    d = root / "1.First Pass Scratch" / SLUG
+    d.mkdir(parents=True)
+    first = d / f"{SLUG}_firstinitial.png"
+    first.write_bytes(OLD)
+    for name in ("firstworking_01.png", "firstworking_02.png", *extra):
+        (d / f"{SLUG}_{name}").write_bytes(b"derived-" + name.encode())
+    sha = lw.sha256_file(first)
+    man = lw.new_manifest(SLUG, "orig.png", sha)
+    lw.add_transition(man, "INTAKE", dst=f"1.First Pass Scratch/{SLUG}/{first.name}",
+                      sha_in=sha, sha_out=sha)
+    (d / "manifest.json").write_text(json.dumps(man), encoding="ascii")
+    b = root / "9.Image Backup" / SLUG
+    b.mkdir(parents=True)
+    (b / "orig.png").write_bytes(backup)
+    return d
+
+
+def _add_op(folder: Path, op: str) -> None:
+    man = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    lw.add_transition(man, op)
+    (folder / "manifest.json").write_text(json.dumps(man), encoding="ascii")
+
+
+def _swap(root: Path, tmp_path: Path, *args: str, name: str = "better.png") -> int:
+    src = tmp_path / name
+    src.write_bytes(NEW)
+    return run(root, "reopen", SLUG, "--to", "first", "--source", str(src),
+               "--source-url", "https://example.invalid/art/1", *args)
+
+
+@pytest.mark.parametrize("name", ["better.png", "better.jpg"])
+def test_first_scratch_swap_replaces_the_source(root, tmp_path, name):
+    d = _seed_first_scratch(root)
+    old_sha = lw.sha256_file(d / f"{SLUG}_firstinitial.png")
+    assert _swap(root, tmp_path, "--yes", name=name) == 0
+
+    initial = f"{SLUG}_firstinitial{Path(name).suffix}"
+    assert sorted(p.name for p in d.iterdir()) == sorted([initial, "manifest.json"])
+    assert (d / initial).read_bytes() == NEW
+    man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    assert [t["op"] for t in man["transitions"]] == [
+        "INTAKE", "REPLACE_SOURCE", "REOPEN"]
+    swap = man["transitions"][1]
+    assert swap["sha256_in"] == old_sha
+    assert swap["sha256_out"] == lw.sha256_file(d / initial)
+    assert swap["src"] == man["source_url"] == "https://example.invalid/art/1"
+    assert man["transitions"][2]["params"] == {"source_initial": initial}
+    # the intake record and the previous original both survive
+    assert man["original_sha256"] == old_sha
+    assert (root / "9.Image Backup" / SLUG / "orig.png").read_bytes() == OLD
+    assert (tmp_path / name).read_bytes() == NEW
+    assert run(root, "verify", SLUG) == 0
+
+
+def test_first_scratch_swap_archives_an_original_the_backup_lacks(root, tmp_path):
+    _seed_first_scratch(root, backup=b"other-bytes")
+    assert _swap(root, tmp_path, "--yes") == 0
+    backup = root / "9.Image Backup" / SLUG
+    kept = [p for p in backup.iterdir() if p.read_bytes() == OLD]
+    assert len(kept) == 1
+    assert (backup / "orig.png").read_bytes() == b"other-bytes"
+
+
+@pytest.mark.parametrize("args", [(), ("--dry-run",), ("--yes", "--dry-run")])
+def test_first_scratch_swap_is_a_dry_run_by_default(root, tmp_path, capsys, args):
+    _seed_first_scratch(root)
+    before = _tree(root)
+    assert _swap(root, tmp_path, *args) == 0
+    out = capsys.readouterr().out
+    assert "DRY-RUN" in out and "better.png" in out
+    assert ("--yes" in out) is (not args)
+    assert _tree(root) == before
+    assert not (root.parent / "PIPELINE_LOG.md").exists()
+
+
+@pytest.mark.parametrize("extra", ["firstneedauth.png", "firstdone.png"])
+def test_first_scratch_swap_refuses_submitted_or_approved_output(
+        root, tmp_path, capsys, extra):
+    _seed_first_scratch(root, extra)
+    before = _tree(root)
+    assert _swap(root, tmp_path, "--yes") == 2
+    assert "operator" in capsys.readouterr().out
+    assert _tree(root) == before
+
+
+def test_first_scratch_swap_refuses_an_unanswered_operator_reject(root, tmp_path, capsys):
+    d = _seed_first_scratch(root)
+    _add_op(d, "REJECT")
+    _add_op(d, "ANNOTATE")
+    before = _tree(root)
+    assert _swap(root, tmp_path, "--yes") == 2
+    assert "reject" in capsys.readouterr().out.lower()
+    assert _tree(root) == before
+    # a reopen after the reject is the answer to it
+    _add_op(d, "REOPEN")
+    assert _swap(root, tmp_path, "--yes") == 0
+
+
+def test_first_scratch_swap_refuses_a_slug_also_in_a_later_stage(root, tmp_path):
+    _seed_first_scratch(root)
+    done = root / "2.First Pass Done" / SLUG
+    done.mkdir()
+    (done / f"{SLUG}_firstdone.png").write_bytes(b"approved")
+    before = _tree(root)
+    assert _swap(root, tmp_path, "--yes") == 2
+    assert _tree(root) == before
+
+
+def test_first_scratch_reopen_without_a_source_still_refuses(root, capsys):
+    _seed_first_scratch(root)
+    before = _tree(root)
+    assert run(root, "reopen", SLUG, "--to", "first", "--yes") == 2
+    assert "already exists" in capsys.readouterr().out
+    assert _tree(root) == before
+
+
+def test_first_scratch_swap_refuses_bad_preconditions(root, tmp_path):
+    d = _seed_first_scratch(root)
+    before = _tree(root)
+    # a file the swap itself would delete, a missing file, a non-image
+    assert run(root, "reopen", SLUG, "--source", str(d / f"{SLUG}_firstworking_01.png"),
+               "--yes") == 2
+    assert run(root, "reopen", SLUG, "--source", str(tmp_path / "no.png"), "--yes") == 2
+    assert _swap(root, tmp_path, "--yes", name="better.txt") == 2
+    assert _tree(root) == before
+    (d / ".lw.lock").write_text("held")
+    assert _swap(root, tmp_path, "--yes") == 2
+    (d / ".lw.lock").unlink()
+    (d / "manifest.json").write_text("not json")
+    assert _swap(root, tmp_path, "--yes") == 2
+    assert (d / f"{SLUG}_firstinitial.png").read_bytes() == OLD
+
+
+def test_first_scratch_swap_beats_a_fetched_fullview(root, tmp_path):
+    import lw_first_pass as fp
+    d = _seed_first_scratch(root)
+    assert fp.first_source_replaced(SLUG, d) is False
+    assert _swap(root, tmp_path, "--yes") == 0
+    assert fp.first_source_replaced(SLUG, d) is True
