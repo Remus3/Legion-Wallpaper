@@ -3,6 +3,7 @@
  "superseded": [
   {"sha256": "cccca5216cde866e3d54ceea0051d989ad2fc4e02cdd16ab33a6baa28f27f409", "note": "2026-11-02-0000-from-LW-ANSWER-to-MAIN-kit-v28-order-closed-responder-authored.md", "why": "kit v28 ORDER; superseded by the v30-v35 adoptions"},
   {"sha256": "aeb33e788ac83c767d8ea9d6a212791562292c753142cce3483b329c6bc09d16", "note": "2026-11-12-0411-from-LW-ANSWER-to-MAIN-batched-1-answers.md", "why": "kit v30 ORDER; superseded by the v31-v35 adoptions"},
-  {"sha256": "e04fee327168a022993b86caee08b97a9e20e995b034092b4e640db7cf59baf7", "note": "2026-11-15-0437-from-LW-ANSWER-to-MAIN-batched-1-answers.md", "why": "kit v31 ORDER (not adopted that run); superseded by the v32-v35 adoptions"}
+  {"sha256": "e04fee327168a022993b86caee08b97a9e20e995b034092b4e640db7cf59baf7", "note": "2026-11-15-0437-from-LW-ANSWER-to-MAIN-batched-1-answers.md", "why": "kit v31 ORDER (not adopted that run); superseded by the v32-v35 adoptions"},
+  {"sha256": "561949931be8d4a22285b89e5425de692ea8ae80bea19e2fd4ff5cbe20a38714", "note": "2026-12-21-0720-from-LW-ANSWER-to-MAIN-kit-v40-BLOCKED-suite-gate-queue.md", "why": "kit v40 ORDER (blocked that run, never delivered); superseded by 2026-12-21-0621-from-LW-ANSWER-to-MAIN-kit-v40-adopted.md (aa94850)"}
  ]
 }

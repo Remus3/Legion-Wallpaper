@@ -1,10 +1,10 @@
 NEXT SESSION
 ------------
-SESSION: 107
+SESSION: 108
 ANSWERS OWED: 0
-WAITING: 113 needauth files on disk (first 0, clean 0, final 113, last 0)
+WAITING: 821 needauth files on disk (first 39, clean 1, final 781, last 0)
 KIT: v40 (ops/fleet_kit/MANIFEST.json)
-Task: machine restarted mid-/done: re-run the /done binding gate (python tools/done_gate.py bind) + push + verify-push; the s106 docs commit was pushed UNGRADED on the operator's restart order (binding gate skipped, previous CI 315fc62 green). Final pass was interrupted - read final-run.json (100/803 at the restart), recover any in-flight slug, resume; then every remaining item in order.
+Task: read ops/loop/control/progress/detail-pilot.json; when it is done, follow the remaining steps in NEXT.md of LW scratch detail-repair. Put the three OPEN QUESTIONS below to the operator if he is present.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live
   state before acting: schtasks LW-* state (incl. LW-PipelineBuild), LW Monitor :8901, IOPaint :8080, tailscale
@@ -17,26 +17,41 @@ Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LE
   min (LEDGER 366); its children COMMIT in this tree, so check its progress file before
   editing shared files. Headless child PATH is sanitized by lw_headless_env.sane_path
   (b7ce5df, LEDGER 365). Kill: HALT file or delete the proxy user variable. MAIN notes carry
-  operator authority after a sha256 check against MAIN's outbox. Session 101 work: LEDGER 391-399; session 102 (responder 236, MAIN ORDER W49): LEDGER 402-403; session 103 (housekeeping): LEDGER 404; session 104 (attended, rulings doc 940abaa): LEDGER 405-420; session 106 (attended): LEDGER 427-434.
+  operator authority after a sha256 check against MAIN's outbox. Session 101 work: LEDGER 391-399; session 102 (responder 236, MAIN ORDER W49): LEDGER 402-403; session 103 (housekeeping): LEDGER 404; session 104 (attended, rulings doc 940abaa): LEDGER 405-420; session 106 (attended): LEDGER 427-434; session 107 (attended): LEDGER 435-441.
   Purchased clean originals sit at <console-drops> (never write a home path). Operator: no manual
   IOPaint by hand. Never put a 64-hex digest here.
-Acceptance: FINAL-RUN read back done and the final stage shows in review-mode (or its failure diagnosed); every other checklist item acted on or carried with a reason.
+  "Scratch <name>" below means the folder <name> under the LW scratch root (python tools/lw_paths.py scratch <name>).
+Acceptance: the pilot has a written decision (runs/decision.txt) or a diagnosed failure; every other item is acted on or carried with a reason.
+OPERATOR WORDS, session 107 (relayed by the main session): "autonomous full machine all tools - frozen allowed - self-adjudication"; "yes redo is ok"
+  (applied to 18 of 20 slugs; alphacoders 1226073 and astronaut-heimerdinger kept their current source); "self-adjudicate
+  and assess with various methods" (the held cleans); and an eyes / hands / detail milestone with downloads, research and
+  a DeviantArt login via Chrome allowed. None of these was read as approval of finished images: approvals stay his.
+OPEN QUESTIONS for the operator:
+  1. Replace the 11 images that carry a game logo or copyright line with LoL wiki copies? Recommended: yes. They restart at
+     first pass. List and files: decisions.md in scratch residue-fix (last section).
+  2. Redo dd8uqtp, whose colours are slightly muted? Recommended: yes. It restarts at first pass. Commands: finish-plan.txt part B in scratch icc-fix.
+  3. Run the 14 prepared residue-fix jobs? Not recommended until a better cleaning method passes, except the 2 that restore
+     erased art (4ec93b1f, 150-cleanup). Details: decisions.md in scratch residue-fix.
 CHECKLIST:
-  - FINAL-RUN: INTERRUPTED by the machine restart at 100/803 - recover the in-flight slug and relaunch the driver; was (detached pythonw final_driver.py in the LW scratch root final-run folder; progress ops/loop/control/progress/final-run.json, 75/803 at 2026-12-20 18:38 local, ~4 h total). Do NOT stop it. When done: `python tools/lw_wallpaper_rotate.py review-mode` stage final, check a _finalneedauth shows, then tell the operator to start the final review. Never run another stage-moving job while the operator is clicking
-  - CI-107: Read CI on the s106 /done push tip (gh run list --branch main --limit 3); CI-106 closed: 315fc62 ci 50696801606 + codeql + identity success
-  - DEPENDABOT-14-15: PRs 14 (github-actions group, 2 updates) and 15 (pip group, 2 updates) opened 2026-12-20; path B: re-apply as operator commits (keep the win32 colorama pin), push, close both
-  - PIPE-SCAN-RACE: Fix test-first - an approve that crashes in the scan (refresh_state iterdir FileNotFoundError on a moved folder) must still write its decision-log row; 12 such approves had no row on 2026-12-20 (also s93 foreseen-yasuo)
-  - CLEAN-REWORK: Route the clean-stage rejects and the 64 manual-queue items from the 2026-12-20 cleaning run (31 centre overlay) to the manual IOPaint lane / rework list
-  - W51-LW-2: Presort record covers 217 of 928 waiting; pages cover all 928 (rebuilt s93); full run `python tools/lw_presort.py --progress presort` ~5 h, needs a supervised slot longer than one drive slice (or the next first-pass batch end runs it)
-  - FIRST-PASS-710: counts added to the queues (s93); remaining: 29 slugs in First Pass Scratch without needauth (14 FAIL, 15 HELD; HELD need an operator directed crop)
-  - FINAL-PASS: 105 _finalneedauth on disk at the s106 hand-off write, rising (the 66 earlier submits + FINAL-RUN output so far; Xayah final rejected back to 5.Final Scratch 2026-12-20); operator reviews stage final when FINAL-RUN ends; the 65 earlier submits were not re-run (operator's call); 281-cleanup band guard fixed (LEDGER 408)
-  - FACE-BRINGUP: steps 1-2 done (LEDGER 410: ComfyUI cu128 at the LW sidecar, 4-checkpoint bench); step 3 ADR-014 Proposed (Illustrious-XL v2.0 set B, Animagine fallback; LEDGER 412/415/417), face_repair.enabled and eye_redraw ship false; remaining: operator ratifies ADR-014 (flipping enabled is the ratification act), calibrate the eye gate + face_lap on a real eye-flagged slug list, then step 4 reopen eye-flagged slugs with `lw_pipeline reopen <slug> --to final` and run the full pass
-  - CLEAN-REST: per ruling R1 the 9 ADR-009-held LaMa candidates (dfz5w2g, dfzlox4, dfzypoo, dfzypou, dfzypp1, dgk8f8n, image3, kayle-new-splash, spirit-blossom-ahri) are staged view-only in review_queue.md "Ladder candidates" with the operator's two commands - operator-only --allow-ladder per slug; alphacoders-663779, alphacoders-706844, caitlyn-love-confession await approve/reject in NEEDAUTH (R5 = R3, operator only); 8 gate QA rejects (106-cleanup, 219-cleanup, akali-godly-deer, brair, alphacoders-1109171, alphacoders-1125535, dragon-slayer-pantheon, karthasbasefinal) sit in the QA queue; dark-cosmic-ahri / mecha-ahri / yuumi re-sourced from the purchased copies to _firstneedauth, G1 PASS (s93; copies kept as purchased_<slug>.png in Image Backup)
-  - SOURCE-UPGRADES: 25 re-sourced (s93, LEDGER 426); 5 still to re-source (alphacoders 1325235 / 1226073 / 1330675, divine-achitect aurelion-soul, astronaut-heimerdinger) - the operator cleared the first-pass queue 2026-12-20, so check each one's decision, then `lw_pipeline reopen --to first --source ...`; 10 DA previews in manual_queue.csv
+  - REVIEW: Operator reviews the waiting queues (counts on the WAITING line). Do NOT approve until fixed (all final stage): aurora-fanart, 4ec93b1f, alphacoders 641848, 663587, 685242, 874319, 946532. Look closely at: 5dd5d120 (teal), alphacoders 1330675, divine-achitect aurelion-soul (all first stage) and k-da-firestarter-akali dn5k457 (clean stage, low confidence: small clothing details lost). Never run a stage-moving job while he is clicking
+  - DETAIL-REPAIR: Pilot runs detached (supervisor PID 22964 at 2026-12-21 07:55, 102 renders, progress detail-pilot.json); do not stop it. Then pack, two blind reviewers who must not see NEXT.md or the key, then decide (NEXT.md in scratch detail-repair). Census of 85 images and 91 defects: scratch detail-census. ADR-014 stays Proposed
+  - CLEAN-METHOD: Test credit inversion further (NEXT.md in scratch clean-method); unproven, faint letters remain. Its jobs pause the pilot, so start only after the pilot ends
+  - HELD-CLEANS: 37 cleans held (results.jsonl in scratch clean-run-s107); clean-adjudication refusals (decisions.md in scratch clean-adjudication): 10 DO NOT RUN still in 3.Cleaning Scratch, plus dfz5w2g, dfzlox4, dfzypoo, dfzypou, dfzypp1 and image3 left held; 14 residue refusals need hand masks (scratch residue-fix)
+  - HELD-FIRST: No usable crop or source: irelia diznju0, evelynn-grokvet dnciliv, tristana djllwjk, e2c77dcf. alphacoders 420408 fails lap_ratio (0.989 against 1). G1 fails without a better source: 1000040081, 18780985, 578eb097, dfffd167. 1d03bd50 duplicates the Psy Ops Samira already in 4.Cleaning Done: the operator should drop it. 10 slugs sit there after his own 2026-12-20 rejects (219-cleanup, akali-sfw, darkstar syndra, diana-prestige, glance-of-shadow, katarina dmm02aq, seraphine dms6kuc, sona dmiu77x, sona aw-dw-157, whispers-from-the-void)
+  - FINAL-TARGETS: Before final targets are rebuilt, exclude the 21 images in 4.Cleaning Done with severity 2-3 marks (residue.jsonl in scratch residue-sweep, rows with driver_state "not a driver target") as well as skip.json in scratch final-run. 6 slugs in 5.Final Scratch have no needauth: 123f, 124f, 258-cleanup, 259f, fantasy-design dkdq5p7, xayah dm44iab
+  - EYE-CANDIDATES: The 10 bad-eye candidates (docs/research/2026-12-07-bad-eye-candidates.md) are NOT in a review queue: all 10 read in 6.Final Done on 2026-12-21. A fix would need `lw_pipeline reopen <slug> --to final` after a repair method is accepted
+  - CI-108: Read CI on the session 107 /done push tip (gh run list --branch main --limit 3)
+  - W51-LW-2: Presort the finals (GPU, several hours): `python tools/lw_presort.py --progress presort`; the 2026-12-20 record covered 217 images. Run it after the pilot ends
+  - HOOK-BASH: Check whether the 2 hook commands in .claude/settings.json that call bare `bash` can resolve to the WSL launcher (the test had that fault, 8deea55)
+  - PS1-CRLF: tools/gemini_audit.ps1, headless_run.ps1 and weekly_hygiene_run.ps1 are still CRLF on disk (LF in the index); check them out again
+  - BRANCHES: worktree-agent-a9756a5d, -aa91d67c and -af8dab80 are patch-identical to main (git cherry) but need a forced delete, so they were kept. Also kept: lane/pipeline-build-20261205, -20261212 and -20261219 (checked out in lane-0), dependabot/github_actions 25c580fd63, and the stale refs pr/5 and pr/6
+  - FACE-BRINGUP: steps 1-2 done (LEDGER 410); step 3 is ADR-014, Proposed (LEDGER 412/415/417); face_repair.enabled and eye_redraw ship false. Remaining: the operator ratifies ADR-014 (flipping enabled is that act), calibrate the eye gate and face_lap on a real eye-flagged list, then step 4 reopen flagged slugs to final. Waits for the DETAIL-REPAIR result
+  - CLEAN-REST: ruling R1 still stands (--allow-ladder on the ADR-009 candidates is the operator's, per slug; the kayle and spirit-blossom-ahri candidates were re-sourced and are back at first needauth). Check the state of the older items: alphacoders-663779, alphacoders-706844, caitlyn-love-confession; QA rejects 106-cleanup, 219-cleanup, akali-godly-deer, brair, alphacoders-1109171, alphacoders-1125535, dragon-slayer-pantheon, karthasbasefinal
+  - SOURCE-UPGRADES: the 5 re-sources are settled (3 redone, 1226073 and heimerdinger kept); 10 DA previews remain in manual_queue.csv
   - WALLPAPER-SYNC-TAIL: re-run tools/lw_wallpaper_sync.py when cleaning slugs finish; s93 dry run (library mode): copy 2, recycle 2 - `--apply` attended
-  - RUFF-GLOBAL-DRIFT: machine-global ruff is 0.17.3, LW pins 0.17.7 (fa84916, s106); if a version-measured ratchet test flips or CI differs from local, use the pinned install; no action otherwise (LEDGER 389)
-  - W49-QUEUE: first-pass and clean queues cleared by the operator 2026-12-20 (black screen reached, LEDGER 434); final stage pending (see FINAL-RUN); done when below 100 waiting (ruling R3: no non-operator approve)
-  - FIRSTPASS-QUEUE: cleared 2026-12-20 (0 _firstneedauth in 1.First Pass Scratch at s106 /done; 38+1 rejects re-queued then decided; akali-sfw left rejected); remaining: on promotion remove each slug `<slug>_firstneedauth.png` copy from ~/Pictures - check none linger
+  - RUFF-GLOBAL-DRIFT: machine-global ruff is 0.17.3, LW pins 0.17.8 (85ccd8f, s107); if a version-measured ratchet test flips or CI differs from local, use the pinned install; no action otherwise (LEDGER 389)
+  - W49-QUEUE: done when fewer than 100 images wait (ruling R3: no non-operator approve); see REVIEW
+  - FIRSTPASS-QUEUE: on promotion remove each `<slug>_firstneedauth.png` copy from ~/Pictures - check none linger
   - PUBPATH-D1: HELD (ruling R6) - a dated design spec's admin profile path stays in public history; MAIN PUBREPO ruled no rewrite (LEDGER 324, unchanged LEDGER 378); purge only on a new MAIN ORDER via fleet_rewrite.py or the operator
   - WATCH-SWAP: Re-open the lw_watch -> kit fleet_watch swap when the tripwire goes red (kit gains `prune`, LEDGER 284; v38 still no prune, tripwire green, s93)
 Parked: not open; each line names its reopen event - move it back into CHECKLIST when that event lands.
@@ -47,56 +62,11 @@ Parked: not open; each line names its reopen event - move it back into CHECKLIST
   - R5c: Run R5c DINOv2 layer-12 check once a fresh IOPaint hand capture exists (G1.lpips alternative exhausted, LEDGER 277; newest capture still 2026-08-22); PARKED 2026-11-14 (MAIN ORDER 2026-11-14-0935 item 3); REOPEN ON: a fresh IOPaint hand capture newer than 2026-08-22
   - REVIEW-DRIVER: (REPO-REVIEW-DRIVER) DEAD - ops/loop/control/progress/repo-review.json reads failed, "abandoned: marked by MAIN cleanup 2026-10-10" at 25 pct; finish by hand or relaunch from docs/REPO_REVIEW_PLAN_2026-10-08.md and send its result in the next batched MAIN ANSWER (LEDGER 292); PARKED 2026-11-14 (MAIN ORDER 2026-11-14-0935 item 3); REOPEN ON: a MAIN note or operator ask for the repo-review result
 Carried forward:
-  - Session 106 /done (attended): CI-106 (c7095ee green), DEPENDABOT-12-13 (30ef368 fa84916, PRs 12/13 closed),
-    LANE-LAND (de967eb, main ff e700058, LEDGER 428; 20261205 superseded by 2c4fd32, branch kept; the 20261212 /
-    20261219 refs are prunable only with -D and 20261219 is checked out in lane-0 - recorded, not deleted), wallpaper
-    review tooling 7924ab8 b7423d6 fea3a51 5e43e9b 315fc62 (LEDGER 429-433; desktop menu: Previous, Next, Decision-only
-    status, next stage), cleaning run 822 (755 _cleanneedauth, 64 manual, 0 failed), first-pass + clean queues
-    cleared, incident (30 mistaken clean approves, all undone + 2 via reopen) - LEDGER 434. Operator rule: watermark at
-    first pass = approve; reject only for upscale/crop. Worktree reap: reap applied: 2 removed, 1 kept, 0 listed (base
-    main) - kept lane-0 (its removal deleted lane-land-integration, merged). Empty Worktree/review-stages removed.
-    restart_trigger.txt holds 2 bytes but there is no ops/runtime/health.json (no LW runtime) - left as is. Two
-    memories added (stage jobs during review; first-pass watermark rule). Board render skipped (ops/status_board.json
-    has no opt_in). Full local suite was blocked repeatedly by another tree's exclusive suite overrun. Running at
-    /done: FINAL-RUN.
-  - PIPE-SCAN-RACE: an operator approve during lw_first_pass made save-working fail (refresh_state iterdir FileNotFoundError on the moved folder, s93 foreseen-yasuo; retry passed). Fix test-first when the approve sitting and a batch can overlap.
-  - Session 105 /done (operator: inbox only): 6 unread MAIN notes (v37 FIX+kit, W50, v38 order+kit, W51) already
-    enacted and answered; LEDGER 425 (ec79b2a, ci 50570142587 success read back). Inbox 0 unread. 69a60a9 (reopen
-    --source fix) came from the concurrent session and ships in this push. Worktree reap: reap applied: 0 removed, 1
-    kept, 0 listed (base main) - kept lane-0. No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged
-    since 2026-11-17. Session jsonl 0.6 MB. Running at /done: s93-main-drive-lw / s93-source-upgrades.
-  - Session 104 /done (second attempt): first attempt stopped at the binding gate on the review-nits agent's 6
-    dirty files; that agent committed them as 74b86a4 (LEDGER 419, progress review-nits.json done) and the tree read
-    clean. Serial-marker fix c9f9681 (LEDGER 420): tests/test_no_identity_enters_history.py runs in the -n0 serial
-    pass (it hung xdist beside the GPU batch, LEDGER 411/419); file alone 26 passed 1 skipped in 54.6 s. Push was held
-    only until review-nits landed (PUSH-S104), so this /done binds and pushes 25cecca..HEAD; outcome in the /done
-    commit trail and CI-104. Session work: rulings 940abaa (R1-R7), LEDGER 405 housekeeping, 406 E-ROOT-D4, 407
-    KITROLL-RACE, 408 281 band guard, 409 dedup + intake of 866 originals (710 intaken), 410/412/415/417
-    FACE-BRINGUP, 411/414 presort, 413 hermetic review_queue, 416 provenance, 418 adv-review blocker fix, 419 review
-    nits, 420 serial marker. CI-103 closed (25cecca ci 47507666369 success; scheduled ci 47778403049 success, gh run
-    list read back at this /done). decision.s101-operator-calls closed. Worktree reap: reap applied: 0 removed, 1 kept, 0
-    listed (base main) - kept lane-0. No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since
-    2026-11-17. Newest session jsonl 0.7 MB (< 10 MB). Board render skipped (operator order 2026-11-17). Running at
-    /done: FIRST-PASS-710 (see CHECKLIST).
-  - Session 103 (interactive, operator: push/prune/merge/commit then /done) /done: 979676b committed the session-102
-    /done docs; Dependabot path B cd268f9 (PR 11) + 29bc073 (PR 10, win32 colorama pin kept); PRs 10/11 closed after
-    the push. Pruned 5 merged local branches (git branch -d). Local branch dependabot/github_actions/github-actions-25c580fd63
-    (1 unmerged bot commit 2026-10-05, PR long closed) KEPT - bot branch, not mergeable under the bot-PR rule; delete
-    only as a D4 act. Stale refs remotes/pr/5 and remotes/pr/6 left. Worktree reap: reap applied: 0 removed, 0 kept,
-    0 listed (base main). Inbox: 5 MAIN notes read, all answered, marked seen (0 unread of 692). No restart_trigger.txt,
-    no ops/runtime/health.json. Memory dir unchanged since 2026-11-17. Board render skipped (operator order
-    2026-11-17). Pre-flight --lf skipped: the lastfailed cache was stale (names deleted test files); binding gate
-    graded the tree. LEDGER 404. CI for this push: pending (CI-103).
-  - Session 102 (inbox responder 236) /done: MAIN ORDER 2026-12-04-2105 W49 fleet insights done in 18456be (LW-W49-1..4,
-    LEDGER 402); ANSWER 2026-12-04-2126 reached 1/1. CI-101 closed (4689ba5 ci 46349711067 success). Pre-flight: ruff
-    clean, drift_guard 0 breaches; work-commit suite 4845 passed 20 skipped. Worktree reap: reap applied: 0 removed,
-    0 kept, 0 listed (base main). No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since
-    2026-11-17. Board render skipped (operator order 2026-11-17). LEDGER 403. CI for this push: pending (CI-102).
-  - Session 101 (interactive) /done: W48 ORDER close-out + POPUP-FIX + WALLPAPER-SYNC + LW-3-SCHED + degraded final
-    pass + cleaning pass (LEDGER 391-399). One /done push carried 8a08d11..00b7397 and the wrap. Inbox 4 session-start
-    notes handled, marked seen (0 unread of 687). Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base main).
-    Memory dir unchanged since 2026-11-17. No restart_trigger.txt. Board render skipped (operator order 2026-11-17).
-    CI for this push: pending (CI-101).
+  - Session 107 facts for later: `fleet-identity-guard` is bypassed on every direct push (the push output says so). Images were
+    uploaded to SauceNAO to look for unmarked sources. The saved DeviantArt token was used once by accident; the request was rejected.
+    Worktree reap: reap applied: 1 removed, 1 kept, 0 listed (base main) - removed the merged bash-test-fix worktree, kept lane-0. Board render skipped (ops/status_board.json has no opt_in). restart_trigger.txt is present but
+    there is no ops/runtime/health.json (no LW runtime). Running at /done: the detail-repair pilot.
+  - Operator rule (LEDGER 434): a watermark at first pass = approve; reject there only for upscale or crop problems.
   - Operator reported ref_181f repeat 2026-10-25 ~21:13Z; unconfirmed; PICKLOG shipped (9308fae) - ask operator for next repeat name+time and grep `pick ` in logs/.
   - Session 79 /done: INSPECT-A6B2 RETIRED (local tag archive/mig-1-v6-wip = b29005e, not pushed - public repo;
     branch deleted; LEDGER 327, c5f7068; reverse: git branch worktree-agent-a6b282fa560024205
@@ -149,8 +119,7 @@ Carried forward:
     branch d65067f, local only.
   - Next round (LW supports, not in C4): CS 0002's D205/D209 docstring form for
     is_stale; hold()'s AMBIGUOUS "reaping stale locks each pass".
-  - PIPELINE: 148 slugs at _firstneedauth awaiting OPERATOR approval (never self-approve; see FIRSTPASS-QUEUE),
-    incl. the older 6 (akali/janna/mel coven, diana x2, miss-fortune). Check banding on the five -pre slugs
+  - PIPELINE: approvals are the operator's (see REVIEW). Check banding on the five -pre slugs
     (+0.008..+0.014) via cambi_delta. Miss Fortune DA fetch 403 (manual_queue.csv). 0.Originals: see ORIGINALS-DUPS.
   - SYNC INBOX: drained 220 -> 0 session 68 (mark clears only shown notes). Keep
     reading by mtime, not by filename stamp.
@@ -178,79 +147,36 @@ Carried forward:
     Notepad window (ahk_mode.txt=dry, title LW-LOOP-DRYRUN) with paired lines in
     ops/runtime/bridge/sends.jsonl - needs an attended desktop. P1-8 report_fact: MAIN
     0020 "later". lw_ops_tasks.py stays tree-local (the P0-1 gate is still open).
-Do NOT redo: session 106 - CI-106, DEPENDABOT-12-13 (PRs 12/13 closed), LANE-LAND (e700058), review tooling 7924ab8..315fc62, the 30 mistaken clean approves (all undone), the first-pass unreject (unreject_list.txt in the LW scratch root) - read back via git log on main, gh run list, gh pr list, LEDGER 428-434.
-  s93 MAIN drive - W51-LW-1 (operator APPROVE_FIRST 2026-12-20T02:34Z, presort pairs 1), CI-105, the 25 + 3 re-sources, reopen archive fix 69a60a9 - read back via PIPELINE_LOG.md, lw_presort agreement, gh run list. session 105 - CI-104 (ec79b2a ci 50570142587 green), FIRST-PASS-710 run (done 713/713), inbox triage LEDGER 425;
-  session 104 - REVIEW-NITS (74b86a4, LEDGER 419), SERIAL-IDENTITY (c9f9681, LEDGER 420), CI-103 (25cecca green), OPERATOR-CALLS (rulings 940abaa, .ok written), E-ROOT-D4 (LEDGER 406; drive-root ls shows none of the 4), KITROLL-RACE LW fix (dad944f), 281-cleanup (LEDGER 408), LW-3-SCHED first fire (LEDGER 405), 866-original dedup + intake (LEDGER 409), presort Phase A (LEDGER 411/414/418) - read back via git log on main, LEDGER 405-418, gh run list, lw_ops_tasks pending.
-  session 103 - DEPENDABOT-10-11 (cd268f9 29bc073, PRs closed), CI-102 (18456be green), branch prune,
-  inbox mark-seen of v34/v35/W49 - read back via git log on main, gh run list, gh pr list.
-  session 102 - LW-W49-1 step times, LW-W49-2 answers missing at destination + ops/answers_superseded.json,
-  LW-W49-3 KIT restamp, LW-W49-4 review page (18456be, LEDGER 402), CI-101 - read back via git log on main and gh run list.
-  session 101 - POPUP-FIX (872ee17), ANSWERS-OWED (275487e, --answers-owed 0), KIT-LINE (486eed8),
-  WALLPAPER-SYNC tool + live apply (b037876 4b9adc2, LEDGER 394/395), LW-PipelineBuild registration (a63a276), KITROLL-RACE
-  report to MAIN (LEDGER 393), degraded final pass (fb50c6f f218afa, LEDGER 397/398, 65 submitted), cleaning pass
-  (5d3ae80, LEDGER 396), CI-100 (5916128 ci 46250522443 success) - read back via git log on main, LEDGER 391-399 and gh run list.
-  session 99 - MAIN ORDER 2145 e-root copies + scratch root (57c8694, LEDGER 385), CI-98 - read back via
-  git log on main, sha256 9/9 copy match and gh run view 44010759064 success.
-  session 98 - CI-97 (fb9c2b0 ci 44001876893 success) - read back via gh run list.
-  session 97 - wallpaper folder rebuild (597 root images, 0 duplicates, LEDGER 383) - read back via the
-  rotator cycle count and a sha256 + pHash sweep of the Pictures root;
-  session 97 - scipy 1.18.1 CI pin (cd939e6), ruff 0.17.5 (9e6e10c), codeql-action 4.39.3 (d70d81e),
-  README rewrite (e76f1fc), PRs 8/9 closed - read back via git log on main and gh run list (43999028949 success).
-  session 96 - DA logo veil pair/matte + passes 2-5 (149ce0d a2eb6c3 144609a b4df897 8aa837f b85fcc9 10b0f48 182758c
-  784e120 5c67b81, LEDGER 370-377), the 70 operator approvals (c14f1fc, LEDGER 379), kit v31 adoption (323641d, LEDGER 378),
-  gallery-dl config restore (LEDGER 378), CI-95 (43729919039 success) - read back via git log on main, LEDGER 370-380 and
-  gh run list.
-  session 95 - CI-94, v30 ANSWER delivery, inbox 6-note triage, MAIN-NOTE-2104, FLEET9-READ, KIT-IGNORE-GAP,
-  ORIGINALS-DUPS, Pinterest GC (LEDGER 368) - read back via gh run list, MAIN inbox re-hash 1/1, lw_facts 0 unread,
-  durations.jsonl LW rows, ls images/0.Originals (only .gitkeep) and ls 1.First Pass Scratch (0 pintrest-com).
-  session 94 - MAIN ORDER 2026-11-08-1200 + CI-92 (9e92feb, LEDGER 367; ci 42550710283 + codeql
-  42550710259 success) - read back via git show 9e92feb, memory index grep and gh run list.
-  session 93 - DEPENDABOT-PR7 (93189fe, PR 7 read back CLOSED), PY-ON-PATH + SS-MAIL (b7ce5df, LEDGER 365),
-  CI-91 (41704024983 success), KIT-ROLLOUT-READ (usage row line 64), RESPONDER-STATE (schtasks Enabled/Running),
-  KIT-SCAN-STALE (571 baselined, pending 0), intake/first pass/rotation (540da5b, LEDGER 364) - read back via git log on
-  main, gh pr view, gh run list, schtasks /Query and fleet_inbox pending (LEDGER 366).
-  session 92 - the SS 1324 triage (LEDGER 363) - read back via git log on main (e3715fe) and origin/main.
-  session 85 /done - c32c678 status/reshuffle ~ fix (75 tests), wallpaper-repeat
-  investigation (no deck bug; LEDGER 344), CI-82 for session 84 (40046816812 success) - read back via git log on
-  main, LEDGER 344 and gh run list.
-  session 84 /done - CI-81, MAIN 1300 FIX + ANSWER (1/1), 0730 ack, BOARD-URL
-  (board re-created) - read back via LEDGER 341/342, git log on main and moon_sync_outbox.
-  session 83 /done - PR #3/#4 closed (gh pr view state CLOSED), KIT-V20.1
-  (8e0e003), Dependabot rule (96c6ac5, LEDGER 338), PRs re-applied 5f9a043 + 67973e8
-  (LEDGER 339), CI-80, CI-79, V18/V19 read-backs, GH-SECURITY, GH-CONTRIB - read back via
-  git log on main, LEDGER 338-340 and gh run view.
-  session 83 - 0034 DEPENDABOT-MERGE-RULE measurement (LEDGER 336,
-  58e2e88) and CI-79 (39201677701 success) - read back via git log on main and gh run list.
-  session 82 - inbox triage (LEDGER 335, 6b3d94f) and CI-79's earlier runs (all
-  success) - read back via LEDGER 335, git log on main and gh run list.
-  session 81 - FLEET-KIT v20 adoption (792e627, LEDGER 332) and the 2243
-  alert measurement (LEDGER 333, dea2767) - read back via git log on main and LEDGER 332/333.
+Do NOT redo: session 107 - Dependabot 14/15, PIPE-SCAN-RACE and its 12-row backfill, source-redo fixes, 81f15ce, a57467c, kit v40, 8deea55,
+  FINAL-RUN and the 19 ICC finals, the 10 crops, the 30 first passes, the 38-slug clean run - read back via git log on main, gh run
+  list, LEDGER 435-441 and the needauth files on disk. Reverse if: one of those files or commits is missing.
+  Sessions 81-106: docs/handoff-archive.md (moved 2026-12-21).
   Session 80 and older, sessions 86-95 (moved 2026-11-29) and the sessions 96-100 carried blocks (moved 2026-12-07): docs/handoff-archive.md (moved verbatim, MAIN 2026-11-01-1223 item 4;
   reverse if a moved entry is found still open).
 Operator asks (generated by tools/lw_ops_tasks.py from the open-task log; do not edit by hand):
   - vote.r4-ab vote/r4-ab: R4 blind A/B anime-lama vs LaMa ready but unvoted (0/19 at 2026-10-12; LEDGER 277)
       steps: 1) Start LW Monitor, open http://127.0.0.1:8901/ab, vote all 19 slugs, press Finish
       open first: Browser > http://127.0.0.1:8901/ab
-      last check: not done (19370 tries)
+      last check: not done (19514 tries)
       close: python tools/lw_ops_tasks.py done vote.r4-ab (closes only when its check passes)
   - visual.readback-2237-statusline visual/readback-2237-statusline: READBACK-2237 status-line half unverified since session 68 (LEDGER 289): acct2 status line must show and no [Legion] line
       steps: 1) Open a Claude session on account 2 and look at the status line; tell the next session 'readback 2237 ok' (it writes ops/runtime/readback-2237.ok) or describe what you see
       open first: Claude Code terminal (account 2) > status line
-      last check: not done (19370 tries)
+      last check: not done (19514 tries)
       close: python tools/lw_ops_tasks.py done visual.readback-2237-statusline (closes only when its check passes)
   - decision.d4-tag-archive decision/d4-tag-archive: D4 deletion floor: delete-or-keep the local-only tag archive/mig-1-v6-wip (abandoned MIG-1 v6 WIP b29005e, not reachable from main, never pushed; LEDGER 327)
       steps: 1) Tell the next session 'delete tag' (it runs git tag -d archive/mig-1-v6-wip) or 'keep tag' (it writes ops/runtime/d4-tag-archive-keep.ok)
       open first: Claude Code session > reply 'delete tag' or 'keep tag'
-      last check: not done (17626 tries)
+      last check: not done (17770 tries)
       close: python tools/lw_ops_tasks.py done decision.d4-tag-archive (closes only when its check passes)
   - physical.github-social-preview physical/github-social-preview: Upload docs/assets/lw-social-preview.png at GitHub repo Settings > General > Social preview (no API for it; LEDGER 388)
       steps: 1) Open Remus3/Legion-Wallpaper Settings > General, Social preview > Edit > Upload docs/assets/lw-social-preview.png
       open first: Browser > github.com Remus3/Legion-Wallpaper/settings
-      last check: not done (9418 tries)
+      last check: not done (9562 tries)
       close: python tools/lw_ops_tasks.py done physical.github-social-preview (closes only when its check passes)
   - physical.github-support-refresh physical/github-support-refresh: Ask GitHub Support to refresh the contributors cache for Remus3/Legion-Wallpaper (sidebar still lists claude + dependabot[bot]; API shows only Remus3) and delete closed Dependabot PRs 1-9 to remove their refs (LEDGER 388)
       steps: 1) Open github.com/contact, repo Remus3/Legion-Wallpaper: request contributors cache refresh and deletion of closed Dependabot PRs 1-9; then create ops/runtime/github-support-refresh.ok
       open first: Browser > github.com/contact
-      last check: not done (9418 tries)
+      last check: not done (9562 tries)
       close: python tools/lw_ops_tasks.py done physical.github-support-refresh (closes only when its check passes)
   (end operator asks)

@@ -3,6 +3,114 @@
 Closed blocks moved verbatim out of LW-NEXT-SESSION.txt so the hand-off stays under 20 KB
 (MAIN 2026-11-01-1223 item 4). A record, not a to-do list. Newest move first.
 
+## Moved 2026-12-21, from session 107's hand-off
+
+### Carried forward (sessions 101-106, closed blocks)
+
+```
+  - Session 106 /done (attended): CI-106 (c7095ee green), DEPENDABOT-12-13 (30ef368 fa84916, PRs 12/13 closed),
+    LANE-LAND (de967eb, main ff e700058, LEDGER 428; 20261205 superseded by 2c4fd32, branch kept; the 20261212 /
+    20261219 refs are prunable only with -D and 20261219 is checked out in lane-0 - recorded, not deleted), wallpaper
+    review tooling 7924ab8 b7423d6 fea3a51 5e43e9b 315fc62 (LEDGER 429-433; desktop menu: Previous, Next, Decision-only
+    status, next stage), cleaning run 822 (755 _cleanneedauth, 64 manual, 0 failed), first-pass + clean queues
+    cleared, incident (30 mistaken clean approves, all undone + 2 via reopen) - LEDGER 434. Operator rule: watermark at
+    first pass = approve; reject only for upscale/crop. Worktree reap: reap applied: 2 removed, 1 kept, 0 listed (base
+    main) - kept lane-0 (its removal deleted lane-land-integration, merged). Empty Worktree/review-stages removed.
+    restart_trigger.txt holds 2 bytes but there is no ops/runtime/health.json (no LW runtime) - left as is. Two
+    memories added (stage jobs during review; first-pass watermark rule). Board render skipped (ops/status_board.json
+    has no opt_in). Full local suite was blocked repeatedly by another tree's exclusive suite overrun. Running at
+    /done: FINAL-RUN.
+  - Session 105 /done (operator: inbox only): 6 unread MAIN notes (v37 FIX+kit, W50, v38 order+kit, W51) already
+    enacted and answered; LEDGER 425 (ec79b2a, ci 50570142587 success read back). Inbox 0 unread. 69a60a9 (reopen
+    --source fix) came from the concurrent session and ships in this push. Worktree reap: reap applied: 0 removed, 1
+    kept, 0 listed (base main) - kept lane-0. No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged
+    since 2026-11-17. Session jsonl 0.6 MB. Running at /done: s93-main-drive-lw / s93-source-upgrades.
+  - Session 104 /done (second attempt): first attempt stopped at the binding gate on the review-nits agent's 6
+    dirty files; that agent committed them as 74b86a4 (LEDGER 419, progress review-nits.json done) and the tree read
+    clean. Serial-marker fix c9f9681 (LEDGER 420): tests/test_no_identity_enters_history.py runs in the -n0 serial
+    pass (it hung xdist beside the GPU batch, LEDGER 411/419); file alone 26 passed 1 skipped in 54.6 s. Push was held
+    only until review-nits landed (PUSH-S104), so this /done binds and pushes 25cecca..HEAD; outcome in the /done
+    commit trail and CI-104. Session work: rulings 940abaa (R1-R7), LEDGER 405 housekeeping, 406 E-ROOT-D4, 407
+    KITROLL-RACE, 408 281 band guard, 409 dedup + intake of 866 originals (710 intaken), 410/412/415/417
+    FACE-BRINGUP, 411/414 presort, 413 hermetic review_queue, 416 provenance, 418 adv-review blocker fix, 419 review
+    nits, 420 serial marker. CI-103 closed (25cecca ci 47507666369 success; scheduled ci 47778403049 success, gh run
+    list read back at this /done). decision.s101-operator-calls closed. Worktree reap: reap applied: 0 removed, 1 kept, 0
+    listed (base main) - kept lane-0. No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since
+    2026-11-17. Newest session jsonl 0.7 MB (< 10 MB). Board render skipped (operator order 2026-11-17). Running at
+    /done: FIRST-PASS-710 (see CHECKLIST).
+  - Session 103 (interactive, operator: push/prune/merge/commit then /done) /done: 979676b committed the session-102
+    /done docs; Dependabot path B cd268f9 (PR 11) + 29bc073 (PR 10, win32 colorama pin kept); PRs 10/11 closed after
+    the push. Pruned 5 merged local branches (git branch -d). Local branch dependabot/github_actions/github-actions-25c580fd63
+    (1 unmerged bot commit 2026-10-05, PR long closed) KEPT - bot branch, not mergeable under the bot-PR rule; delete
+    only as a D4 act. Stale refs remotes/pr/5 and remotes/pr/6 left. Worktree reap: reap applied: 0 removed, 0 kept,
+    0 listed (base main). Inbox: 5 MAIN notes read, all answered, marked seen (0 unread of 692). No restart_trigger.txt,
+    no ops/runtime/health.json. Memory dir unchanged since 2026-11-17. Board render skipped (operator order
+    2026-11-17). Pre-flight --lf skipped: the lastfailed cache was stale (names deleted test files); binding gate
+    graded the tree. LEDGER 404. CI for this push: pending (CI-103).
+  - Session 102 (inbox responder 236) /done: MAIN ORDER 2026-12-04-2105 W49 fleet insights done in 18456be (LW-W49-1..4,
+    LEDGER 402); ANSWER 2026-12-04-2126 reached 1/1. CI-101 closed (4689ba5 ci 46349711067 success). Pre-flight: ruff
+    clean, drift_guard 0 breaches; work-commit suite 4845 passed 20 skipped. Worktree reap: reap applied: 0 removed,
+    0 kept, 0 listed (base main). No restart_trigger.txt, no ops/runtime/health.json. Memory dir unchanged since
+    2026-11-17. Board render skipped (operator order 2026-11-17). LEDGER 403. CI for this push: pending (CI-102).
+  - Session 101 (interactive) /done: W48 ORDER close-out + POPUP-FIX + WALLPAPER-SYNC + LW-3-SCHED + degraded final
+    pass + cleaning pass (LEDGER 391-399). One /done push carried 8a08d11..00b7397 and the wrap. Inbox 4 session-start
+    notes handled, marked seen (0 unread of 687). Worktree reap: reap applied: 0 removed, 0 kept, 0 listed (base main).
+    Memory dir unchanged since 2026-11-17. No restart_trigger.txt. Board render skipped (operator order 2026-11-17).
+    CI for this push: pending (CI-101).
+```
+
+### Do NOT redo (sessions 81-106)
+
+```
+Do NOT redo: session 106 - CI-106, DEPENDABOT-12-13 (PRs 12/13 closed), LANE-LAND (e700058), review tooling 7924ab8..315fc62, the 30 mistaken clean approves (all undone), the first-pass unreject (unreject_list.txt in the LW scratch root) - read back via git log on main, gh run list, gh pr list, LEDGER 428-434.
+  s93 MAIN drive - W51-LW-1 (operator APPROVE_FIRST 2026-12-20T02:34Z, presort pairs 1), CI-105, the 25 + 3 re-sources, reopen archive fix 69a60a9 - read back via PIPELINE_LOG.md, lw_presort agreement, gh run list. session 105 - CI-104 (ec79b2a ci 50570142587 green), FIRST-PASS-710 run (done 713/713), inbox triage LEDGER 425;
+  session 104 - REVIEW-NITS (74b86a4, LEDGER 419), SERIAL-IDENTITY (c9f9681, LEDGER 420), CI-103 (25cecca green), OPERATOR-CALLS (rulings 940abaa, .ok written), E-ROOT-D4 (LEDGER 406; drive-root ls shows none of the 4), KITROLL-RACE LW fix (dad944f), 281-cleanup (LEDGER 408), LW-3-SCHED first fire (LEDGER 405), 866-original dedup + intake (LEDGER 409), presort Phase A (LEDGER 411/414/418) - read back via git log on main, LEDGER 405-418, gh run list, lw_ops_tasks pending.
+  session 103 - DEPENDABOT-10-11 (cd268f9 29bc073, PRs closed), CI-102 (18456be green), branch prune,
+  inbox mark-seen of v34/v35/W49 - read back via git log on main, gh run list, gh pr list.
+  session 102 - LW-W49-1 step times, LW-W49-2 answers missing at destination + ops/answers_superseded.json,
+  LW-W49-3 KIT restamp, LW-W49-4 review page (18456be, LEDGER 402), CI-101 - read back via git log on main and gh run list.
+  session 101 - POPUP-FIX (872ee17), ANSWERS-OWED (275487e, --answers-owed 0), KIT-LINE (486eed8),
+  WALLPAPER-SYNC tool + live apply (b037876 4b9adc2, LEDGER 394/395), LW-PipelineBuild registration (a63a276), KITROLL-RACE
+  report to MAIN (LEDGER 393), degraded final pass (fb50c6f f218afa, LEDGER 397/398, 65 submitted), cleaning pass
+  (5d3ae80, LEDGER 396), CI-100 (5916128 ci 46250522443 success) - read back via git log on main, LEDGER 391-399 and gh run list.
+  session 99 - MAIN ORDER 2145 e-root copies + scratch root (57c8694, LEDGER 385), CI-98 - read back via
+  git log on main, sha256 9/9 copy match and gh run view 44010759064 success.
+  session 98 - CI-97 (fb9c2b0 ci 44001876893 success) - read back via gh run list.
+  session 97 - wallpaper folder rebuild (597 root images, 0 duplicates, LEDGER 383) - read back via the
+  rotator cycle count and a sha256 + pHash sweep of the Pictures root;
+  session 97 - scipy 1.18.1 CI pin (cd939e6), ruff 0.17.5 (9e6e10c), codeql-action 4.39.3 (d70d81e),
+  README rewrite (e76f1fc), PRs 8/9 closed - read back via git log on main and gh run list (43999028949 success).
+  session 96 - DA logo veil pair/matte + passes 2-5 (149ce0d a2eb6c3 144609a b4df897 8aa837f b85fcc9 10b0f48 182758c
+  784e120 5c67b81, LEDGER 370-377), the 70 operator approvals (c14f1fc, LEDGER 379), kit v31 adoption (323641d, LEDGER 378),
+  gallery-dl config restore (LEDGER 378), CI-95 (43729919039 success) - read back via git log on main, LEDGER 370-380 and
+  gh run list.
+  session 95 - CI-94, v30 ANSWER delivery, inbox 6-note triage, MAIN-NOTE-2104, FLEET9-READ, KIT-IGNORE-GAP,
+  ORIGINALS-DUPS, Pinterest GC (LEDGER 368) - read back via gh run list, MAIN inbox re-hash 1/1, lw_facts 0 unread,
+  durations.jsonl LW rows, ls images/0.Originals (only .gitkeep) and ls 1.First Pass Scratch (0 pintrest-com).
+  session 94 - MAIN ORDER 2026-11-08-1200 + CI-92 (9e92feb, LEDGER 367; ci 42550710283 + codeql
+  42550710259 success) - read back via git show 9e92feb, memory index grep and gh run list.
+  session 93 - DEPENDABOT-PR7 (93189fe, PR 7 read back CLOSED), PY-ON-PATH + SS-MAIL (b7ce5df, LEDGER 365),
+  CI-91 (41704024983 success), KIT-ROLLOUT-READ (usage row line 64), RESPONDER-STATE (schtasks Enabled/Running),
+  KIT-SCAN-STALE (571 baselined, pending 0), intake/first pass/rotation (540da5b, LEDGER 364) - read back via git log on
+  main, gh pr view, gh run list, schtasks /Query and fleet_inbox pending (LEDGER 366).
+  session 92 - the SS 1324 triage (LEDGER 363) - read back via git log on main (e3715fe) and origin/main.
+  session 85 /done - c32c678 status/reshuffle ~ fix (75 tests), wallpaper-repeat
+  investigation (no deck bug; LEDGER 344), CI-82 for session 84 (40046816812 success) - read back via git log on
+  main, LEDGER 344 and gh run list.
+  session 84 /done - CI-81, MAIN 1300 FIX + ANSWER (1/1), 0730 ack, BOARD-URL
+  (board re-created) - read back via LEDGER 341/342, git log on main and moon_sync_outbox.
+  session 83 /done - PR #3/#4 closed (gh pr view state CLOSED), KIT-V20.1
+  (8e0e003), Dependabot rule (96c6ac5, LEDGER 338), PRs re-applied 5f9a043 + 67973e8
+  (LEDGER 339), CI-80, CI-79, V18/V19 read-backs, GH-SECURITY, GH-CONTRIB - read back via
+  git log on main, LEDGER 338-340 and gh run view.
+  session 83 - 0034 DEPENDABOT-MERGE-RULE measurement (LEDGER 336,
+  58e2e88) and CI-79 (39201677701 success) - read back via git log on main and gh run list.
+  session 82 - inbox triage (LEDGER 335, 6b3d94f) and CI-79's earlier runs (all
+  success) - read back via LEDGER 335, git log on main and gh run list.
+  session 81 - FLEET-KIT v20 adoption (792e627, LEDGER 332) and the 2243
+  alert measurement (LEDGER 333, dea2767) - read back via git log on main and LEDGER 332/333.
+```
+
 ## Moved 2026-12-07, from session 104's hand-off
 
 ### Carried forward (sessions 96-100, closed blocks)

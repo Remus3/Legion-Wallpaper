@@ -569,7 +569,8 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   cleaning scratch; they sync when those slugs clean.
 
 - **W49-QUEUE - OPEN, OPERATOR (2026-12-04, MAIN ORDER W49 LW-W49-4; 2026-12-20: first-pass and clean
-  queues cleared by the operator, final stage pending, LEDGER 434).** One review page:
+  queues cleared by the operator, LEDGER 434; 2026-12-21: 39 first, 1 clean, 781 final waiting,
+  LEDGER 439).** One review page:
   `python tools/lw_pipeline.py scan` then `python tools/lw_review_queue.py` writes
   ops/loop/control/review_queue.md (216 waiting at 2026-12-05T03:09Z: 148 first, 65 final,
   3 clean; image path, last gate numbers, approve/reject lines). Done when the operator's
@@ -756,6 +757,18 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   LEDGER 180.
 
 ## Open items - High priority
+
+- **OPEN DETAIL-REPAIR (opened 2026-12-21, LEDGER 440).** Eyes, hands and blurred detail: census 85 images, 91
+  defects; pilot of 3 methods on 14 regions runs detached (progress detail-pilot.json). Next: pack, two blind
+  reviewers, decide (NEXT.md in LW scratch detail-repair). ADR-014 stays Proposed.
+- **OPEN CLEAN-METHOD (opened 2026-12-21, LEDGER 440).** Recover art under DeviantArt credit text by inversion;
+  unproven, faint letters remain. 37 cleans are held on it (NEXT.md in LW scratch clean-method). Run after the pilot.
+- **OPEN RESIDUE (opened 2026-12-21, LEDGER 440).** 21 images in 4.Cleaning Done with severity 2-3 marks must be
+  excluded before final targets are rebuilt; 14 jobs prepared, 14 need hand masks, 11 logo or copyright images wait
+  for the operator (decisions.md in LW scratch residue-fix).
+- **OPEN HOOK-BASH (opened 2026-12-21, LEDGER 441).** Check whether the 2 bare `bash` hook commands in
+  .claude/settings.json can resolve to the WSL launcher.
+- **DONE PIPE-SCAN-RACE 2026-12-20 (bc7f30a, LEDGER 437).** 12 missing decision rows backfilled.
 
 - **TODO FACE-BRINGUP (opened 2026-11-29, adjudicate-finalpass ruling, decision B; LEDGER
   398).** The final pass ran DEGRADED (deband + conform, face_repair=skipped) on the 66
