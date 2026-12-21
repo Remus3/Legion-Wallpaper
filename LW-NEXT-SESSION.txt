@@ -2,9 +2,9 @@ NEXT SESSION
 ------------
 SESSION: 107
 ANSWERS OWED: 0
-WAITING: 105 needauth files on disk (first 0, clean 0, final 105, last 0)
+WAITING: 113 needauth files on disk (first 0, clean 0, final 113, last 0)
 KIT: v39 (ops/fleet_kit/MANIFEST.json)
-Task: FINAL-RUN first - read ops/loop/control/progress/final-run.json (do NOT stop its driver); then every remaining item in order.
+Task: machine restarted mid-/done: re-run the /done binding gate (python tools/done_gate.py bind) + push + verify-push; the s106 docs commit was pushed UNGRADED on the operator's restart order (binding gate skipped, previous CI 315fc62 green). Final pass was interrupted - read final-run.json (100/803 at the restart), recover any in-flight slug, resume; then every remaining item in order.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live
   state before acting: schtasks LW-* state (incl. LW-PipelineBuild), LW Monitor :8901, IOPaint :8080, tailscale
@@ -22,7 +22,7 @@ Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LE
   IOPaint by hand. Never put a 64-hex digest here.
 Acceptance: FINAL-RUN read back done and the final stage shows in review-mode (or its failure diagnosed); every other checklist item acted on or carried with a reason.
 CHECKLIST:
-  - FINAL-RUN: Final pass over the clean-approved slugs is running (detached pythonw final_driver.py in the LW scratch root final-run folder; progress ops/loop/control/progress/final-run.json, 75/803 at 2026-12-20 18:38 local, ~4 h total). Do NOT stop it. When done: `python tools/lw_wallpaper_rotate.py review-mode` stage final, check a _finalneedauth shows, then tell the operator to start the final review. Never run another stage-moving job while the operator is clicking
+  - FINAL-RUN: INTERRUPTED by the machine restart at 100/803 - recover the in-flight slug and relaunch the driver; was (detached pythonw final_driver.py in the LW scratch root final-run folder; progress ops/loop/control/progress/final-run.json, 75/803 at 2026-12-20 18:38 local, ~4 h total). Do NOT stop it. When done: `python tools/lw_wallpaper_rotate.py review-mode` stage final, check a _finalneedauth shows, then tell the operator to start the final review. Never run another stage-moving job while the operator is clicking
   - CI-107: Read CI on the s106 /done push tip (gh run list --branch main --limit 3); CI-106 closed: 315fc62 ci 50696801606 + codeql + identity success
   - DEPENDABOT-14-15: PRs 14 (github-actions group, 2 updates) and 15 (pip group, 2 updates) opened 2026-12-20; path B: re-apply as operator commits (keep the win32 colorama pin), push, close both
   - PIPE-SCAN-RACE: Fix test-first - an approve that crashes in the scan (refresh_state iterdir FileNotFoundError on a moved folder) must still write its decision-log row; 12 such approves had no row on 2026-12-20 (also s93 foreseen-yasuo)
