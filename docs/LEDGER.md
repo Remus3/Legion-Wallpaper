@@ -31,6 +31,16 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+435. DONE **2026-12-21 (FLEET-KIT v40 adopted, MAIN ORDER 2026-12-20-1653; commit in this entry's commit).**
+   Order verified against MAIN's committed outbox copy; the 25 bundle files + MANIFEST.json match both the order's
+   hash list and MAIN's KIT-COMMIT 119adc64. Vendored with tools/lw_kit_adopt.py: 5 files changed (MANIFEST,
+   fleet_checklist, fleet_claims, fleet_headless, fleet_identity), conformance() == []. FLEET-COMMON block, settings,
+   hooks and workflows unchanged by the order. KIT_VERSION pins 39 -> 40 in three tests and lw_promise_probes.py; no
+   other section 5 test shape in this tree. Two earlier attempts the same night (Maint-KitRollout, then the inbox
+   responder) ended BLOCKED on the suite gate queue with no commit; the second left the vendored files uncommitted in
+   the main checkout and a waiter still queued, although its ANSWER said the waiter was stopped, and the responder
+   recorded the order as done. The suite ran on this commit after it was made; its counts are in the ANSWER to MAIN.
+
 434. DONE **2026-12-20 (session 106 wrap: CI-106, DEPENDABOT-12-13, LANE-LAND, review tooling, queues cleared, clean-stage incident; docs-only).**
    CI-106: c7095ee green; 315fc62 ci 50696801606 + codeql 50696801678 + identity 50696801726 success (gh run list
    read back at /done). DEPENDABOT-12-13 via path B: 30ef368 (codeql-action 4.39.6), fa84916 (ruff 0.17.7, win32

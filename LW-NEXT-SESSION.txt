@@ -3,7 +3,7 @@ NEXT SESSION
 SESSION: 107
 ANSWERS OWED: 0
 WAITING: 113 needauth files on disk (first 0, clean 0, final 113, last 0)
-KIT: v39 (ops/fleet_kit/MANIFEST.json)
+KIT: v40 (ops/fleet_kit/MANIFEST.json)
 Task: machine restarted mid-/done: re-run the /done binding gate (python tools/done_gate.py bind) + push + verify-push; the s106 docs commit was pushed UNGRADED on the operator's restart order (binding gate skipped, previous CI 315fc62 green). Final pass was interrupted - read final-run.json (100/803 at the restart), recover any in-flight slug, resume; then every remaining item in order.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live
