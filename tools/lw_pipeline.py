@@ -1156,7 +1156,8 @@ def rotate_backup_generation(ops, backup_dir, name, superseded_hash):
     return dest
 
 
-def cmd_reopen(ctx, slug, to_stage, source, source_url, yes, planned=()):
+def cmd_reopen(ctx, slug, to_stage, source, source_url, yes, planned=(),
+               restored=False):
     """Send a slug back to an earlier scratch stage to be reworked.
 
     The reverse move the pipeline never had. The guard that matters: reopening
@@ -1282,9 +1283,11 @@ def cmd_reopen(ctx, slug, to_stage, source, source_url, yes, planned=()):
                 man["source_url"] = source_url
             # source_initial: record_replace_source writes nothing when --source
             # is a file the manifest already knew, yet the choice was explicit
-            # and lw_first_pass.first_source_replaced must still see it.
+            # and lw_first_pass.first_source_replaced must still see it. Not
+            # when reject-shown put the slug's own source back (restored).
             add_transition(man, "REOPEN", tool="reopen",
-                           params={"source_initial": initial} if initial else None,
+                           params={"source_initial": initial}
+                           if initial and not restored else None,
                            src=ctx.rel(folder), dst=ctx.rel(dest),
                            note=f"{stage} -> {to_stage}; dropped "
                                 f"{len(stale)} stale milestone(s)")
@@ -1765,7 +1768,8 @@ def cmd_reject_shown(ctx, slug, name, note):
             if sha256_file(p) not in kept:
                 kept.add(ops.safe_copy(p, backup, next_archive_slot(backup, p.name).name))
         with contextlib.suppress(StateRefreshError):
-            cmd_reopen(ctx, slug, to_stage, source, None, True, planned=kept)
+            cmd_reopen(ctx, slug, to_stage, source, None, True, planned=kept,
+                       restored=source is not None)
     if ctx.dry:
         return 0
 

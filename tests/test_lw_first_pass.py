@@ -286,6 +286,68 @@ def test_reopen_source_reaches_select_source(tmp_path: Path, source_bytes: bytes
     assert Path(chosen).read_bytes() == source_bytes
 
 
+@pytest.mark.parametrize("swapped,kind", [(False, "fullview"), (True, "firstinitial")])
+def test_reject_shown_restoring_the_source_is_not_an_operator_swap(
+        tmp_path: Path, swapped: bool, kind: str):
+    """reject-shown reopens with the _firstinitial it finds in the backup when the
+    folder has none. That puts the same source back, so source recovery stays as
+    it was; a swap the operator did make earlier still counts."""
+    import lw_pipeline as lw
+    slug = "restored-pre"
+    root = tmp_path / "images"
+    for name in (*lw.SCRATCH_DIR.values(), *lw.DONE_DIR.values()):
+        (root / name).mkdir(parents=True, exist_ok=True)
+    folder = root / lw.SCRATCH_DIR["clean"] / slug
+    backup = root / lw.BACKUP / slug
+    folder.mkdir()
+    backup.mkdir(parents=True)
+    (folder / f"{slug}_cleaninitial.png").write_bytes(b"first-pass-output")
+    source = backup / f"{slug}.png"
+    source.write_bytes(b"source")
+    sha = lw.sha256_file(source)
+    man = lw.new_manifest(slug, "orig.png", sha)
+    lw.add_transition(man, "REPLACE_SOURCE" if swapped else "INTAKE",
+                      dst=f"{slug}/{slug}_firstinitial.png", sha_out=sha)
+    (folder / "manifest.json").write_text(json.dumps(man), encoding="ascii")
+    fetched = tmp_path / "fetched"
+    _fetched_fullview_path(fetched, slug)
+
+    assert lw.main(["--root", str(root), "reject-shown", slug,
+                    "--file", f"{slug}_cleaninitial.png"]) == 0
+    scratch = root / lw.SCRATCH_DIR["first"] / slug
+    assert (scratch / f"{slug}_firstinitial.png").read_bytes() == b"source"
+    assert fp.select_source(slug, scratch, fetched,
+                            decode_check=lambda p: True)[1] == kind
+
+
+def test_reopen_source_stands_when_the_state_refresh_fails(tmp_path: Path, monkeypatch):
+    """The explicit choice is in the manifest before the refresh can fail."""
+    import lw_pipeline as lw
+    slug = "stale-pre"
+    root = tmp_path / "images"
+    done = root / lw.DONE_DIR["first"] / slug
+    done.mkdir(parents=True)
+    initial = done / f"{slug}_firstinitial.png"
+    initial.write_bytes(b"same-source")
+    man = lw.new_manifest(slug, "orig.png", lw.sha256_file(initial))
+    lw.add_transition(man, "INTAKE", dst=f"{slug}/{initial.name}",
+                      sha_out=lw.sha256_file(initial))
+    (done / "manifest.json").write_text(json.dumps(man), encoding="ascii")
+    source = tmp_path / "chosen.png"
+    source.write_bytes(b"same-source")
+    fetched = tmp_path / "fetched"
+    _fetched_fullview_path(fetched, slug)
+
+    def refuse(ctx, world):
+        raise PermissionError("in use")
+    monkeypatch.setattr(lw, "write_state", refuse)
+    with pytest.raises(lw.StateRefreshError):
+        lw.main(["--root", str(root), "reopen", slug, "--to", "first",
+                 "--source", str(source), "--yes"])
+    assert fp.select_source(slug, root / lw.SCRATCH_DIR["first"] / slug, fetched,
+                            decode_check=lambda p: True)[1] == "firstinitial"
+
+
 def test_select_source_none_when_nothing_present(tmp_path: Path):
     """No fullview and no _firstinitial -> (None, 'none')."""
     slug = "empty-pre"
