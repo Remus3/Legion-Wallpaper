@@ -154,6 +154,8 @@ tools\lw_watch.py          watcher primitive (baseline / advance after delivery 
                            alert); the responder and CI watchdog run on it. MAIN 0020
                            contract - v5 swaps it for the kit's fleet_watch
 tools\lw_runlog.py         one run record per scheduled-job run, ops/runtime/runlog/
+tools\lw_atomic.py         unique-temp atomic write with a bounded replace retry, for state
+                           files several processes write (pipeline_state, sync_inbox_*)
 tools\lw_job_health.py     read-only tri-state judge -> ops/runtime/job_health.json,
                            rundash /api/jobs
 tools\lw_served_probe.py   asks each lw_httpd server GET /api/version vs HEAD

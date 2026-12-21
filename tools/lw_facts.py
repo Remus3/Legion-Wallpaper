@@ -41,6 +41,9 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lw_atomic  # noqa: E402
+
 # SessionStart hook runs under windowless pythonw.exe; a console child would
 # otherwise get a fresh console allocated - an on-screen + taskbar flash.
 # CREATE_NO_WINDOW suppresses it (Windows-only; 0 elsewhere).
@@ -593,14 +596,13 @@ def _write_reported(reported_path: Path, names: list[str],
             out = sorted(prior | set(names))
         keep_sid = sid if sid is not None else stored_sid
         reported_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = reported_path.with_name(reported_path.name + ".tmp")
-        tmp.write_text(
+        lw_atomic.write_text(  # sessions' hooks can write this together
+            reported_path,
             json.dumps({"reported": out,
                         "sid": keep_sid,
                         "at": time.strftime("%Y-%m-%dT%H:%M:%S")}, indent=2)
             + "\n",
-            encoding="utf-8", newline="\n")
-        tmp.replace(reported_path)
+            newline="\n", wait_s=0.5)
     except OSError:
         pass
 
@@ -724,15 +726,14 @@ def _write_shown(shown_path: Path, sid: str, shown: set[str],
     """
     try:
         shown_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = shown_path.with_name(shown_path.name + ".tmp")
-        tmp.write_text(
+        lw_atomic.write_text(  # sessions' hooks can write this together
+            shown_path,
             json.dumps({"sid": sid,
                         "shown": sorted(shown),
                         "withdrawn": sorted(withdrawn),
                         "at": time.strftime("%Y-%m-%dT%H:%M:%S")}, indent=2)
             + "\n",
-            encoding="utf-8", newline="\n")
-        tmp.replace(shown_path)
+            newline="\n", wait_s=0.5)
     except OSError:
         pass
 

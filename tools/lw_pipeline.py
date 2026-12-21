@@ -26,6 +26,9 @@ import time
 import unicodedata
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lw_atomic  # noqa: E402
+
 DEFAULT_ROOT = Path(__file__).resolve().parents[1] / "images"
 
 STAGES = ["first", "clean", "final", "last"]
@@ -674,8 +677,11 @@ def _verify_folders(slug, folders, anomalies):
 def write_state(ctx, world):
     if ctx.dry:
         return
-    ops = Ops(dry=False)
-    ops.write_json(ctx.state_path(), world)
+    # Every pipeline command rewrites this one file, a batch and a desktop click
+    # at the same moment included. Manifests are per slug.
+    path = ctx.state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lw_atomic.write_text(path, json.dumps(world, indent=2) + "\n")
 
 
 def refresh_state(ctx):
