@@ -132,7 +132,12 @@ def test_the_interpreter_actually_runs(name):
     """
     if name == "bash":
         # v26 (CS-815): bash runs fleet_hook.sh, which launches the python hooks.
-        proc = subprocess.run([name, "-c", "echo 3.ok"], capture_output=True, text=True,
+        # Launch the path `which` resolved, never the bare name: CreateProcess
+        # resolves bare `bash` to System32\\bash.exe (the WSL launcher, a 33-60 s
+        # cold boot, and not the Git bash the hooks run under).
+        resolved = shutil.which(name)
+        assert resolved, f"`{name}` does not resolve on PATH"
+        proc = subprocess.run([resolved, "-c", "echo 3.ok"], capture_output=True, text=True,
                               timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         assert proc.returncode == 0 and proc.stdout.strip() == "3.ok", proc
         return
