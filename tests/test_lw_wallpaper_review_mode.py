@@ -249,8 +249,12 @@ def test_off_restores_the_deck_at_once(desk, monkeypatch):
     assert rot.main(["review-mode", "off"]) == 0
     assert rot.review_mode_on(desk.cfg) is False
     assert len(desk.rec.calls) == 2 and desk.rec.calls[-1] != _black(desk).name
-    picks = _ticks(desk, 9)
-    assert "other.png" in picks and "nw_firstinitial.png" in picks
+    # "off" itself drew the first picture of the cycle, so it counts: that one
+    # plus the rest of the deck is every picture once, whatever the shuffle.
+    present = sorted(p.name for p in desk.pics.iterdir())
+    assert "other.png" in present and "nw_firstinitial.png" in present
+    cycle = [desk.rec.calls[-1]] + _ticks(desk, len(present) - 1)
+    assert sorted(cycle) == present
 
 
 def test_menu_label_shows_stage_and_count_and_next_stage_entry(desk):
