@@ -7,7 +7,8 @@ single- and batch-mode CLI. Per slug, end to end:
   1. Best-source selection: prefer the fetched Tier-1 fullview at
      data\\recovery\\fetched\\<slug>\\deviantart\\*\\deviantart_* (any
      FETCHED_EXTS extension) if it exists and decodes; else the scratch
-     <slug>_firstinitial.*. Never
+     <slug>_firstinitial.*. A source the operator explicitly replaced
+     (first_source_replaced) beats any fetched fullview. Never
      re-intake a fullview (re-slugging diverges the slug).
   2. Aspect conditioning (NEW policy, pure + unit-tested): if the source ratio
      is within ASPECT_TOL of 16:9 pass it straight through; else center-crop to
@@ -385,15 +386,44 @@ def find_firstinitial(slug, scratch_dir):
     return None
 
 
+def first_source_replaced(slug, scratch_dir):
+    """True when the manifest records an explicit swap of the _firstinitial.
+
+    Read from REPLACE_SOURCE's dst, or REOPEN's params.source_initial for a
+    `reopen --source` whose bytes the manifest already knew (no REPLACE_SOURCE
+    is written then). File mtimes are not used: gallery-dl stamps a fetch with
+    the server's date, so they do not order the two. To adopt a later fetch
+    after a swap, reopen with it as --source.
+    """
+    try:
+        data = json.loads((Path(scratch_dir) / "manifest.json").read_text(
+            encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    for t in data.get("transitions", []):
+        if t.get("op") == "REPLACE_SOURCE":
+            name = t.get("dst")
+        elif t.get("op") == "REOPEN":
+            name = (t.get("params") or {}).get("source_initial")
+        else:
+            continue
+        if os.path.basename(name or "").startswith(f"{slug}_firstinitial."):
+            return True
+    return False
+
+
 def select_source(slug, scratch_dir, fetched_root=FETCHED_ROOT,
                   decode_check=_pil_decodes):
     """Pick the upscale input for a slug: (path, kind).
 
-    Prefers a decodable fetched fullview; else the scratch _firstinitial. kind
+    Prefers a decodable fetched fullview; else the scratch _firstinitial. An
+    explicitly replaced _firstinitial is the only candidate, even undecodable:
+    falling back to the art it superseded would hide the failure. kind
     is 'fullview', 'firstinitial', or 'none'. decode_check is injected so tests
     can stub the PIL decode.
     """
-    full = find_fetched_fullview(slug, fetched_root)
+    full = (None if first_source_replaced(slug, scratch_dir)
+            else find_fetched_fullview(slug, fetched_root))
     if full and decode_check(full):
         return full, "fullview"
     init = find_firstinitial(slug, scratch_dir)

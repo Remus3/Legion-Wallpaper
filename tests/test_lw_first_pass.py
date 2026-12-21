@@ -196,6 +196,96 @@ def test_select_source_skips_undecodable_fullview(tmp_path: Path):
     assert kind == "firstinitial"
 
 
+def _replaced_scratch(tmp_path: Path, slug: str, transitions, init=b"new-source"):
+    """Scratch folder with an _firstinitial, a manifest, and an older fetch."""
+    scratch = tmp_path / "1.First Pass Scratch" / slug
+    scratch.mkdir(parents=True)
+    initial = scratch / f"{slug}_firstinitial.png"
+    initial.write_bytes(init)
+    (scratch / "manifest.json").write_text(
+        json.dumps({"slug": slug, "transitions": transitions}), encoding="ascii")
+    fetched_root = tmp_path / "fetched"
+    return scratch, initial, fetched_root, _fetched_fullview_path(fetched_root, slug)
+
+
+def test_select_source_replaced_initial_beats_older_fullview(tmp_path: Path):
+    """An explicit source swap wins over the fetch it was meant to supersede.
+
+    2026-12-20: 15 slugs reopened with a better --source were re-upscaled from
+    the old fetched fullview, so the swap silently changed nothing.
+    """
+    slug = "swapped-pre"
+    scratch, initial, fetched, _ = _replaced_scratch(tmp_path, slug, [
+        {"op": "INTAKE", "dst": f"x/{slug}/{slug}_firstinitial.jpg"},
+        {"op": "REPLACE_SOURCE", "dst": f"{slug}/{slug}_firstinitial.png"}])
+    assert fp.select_source(slug, scratch, fetched, decode_check=lambda p: True) == (
+        str(initial), "firstinitial")
+
+
+@pytest.mark.parametrize("transitions", [
+    [{"op": "INTAKE", "dst": "x/kept-pre/kept-pre_firstinitial.png"}],
+    [{"op": "REOPEN", "dst": "1.First Pass Scratch/kept-pre", "params": None}],
+    [{"op": "REPLACE_SOURCE", "dst": "kept-pre/kept-pre_cleaninitial.png"}],
+])
+def test_select_source_keeps_fullview_when_first_source_not_replaced(
+        tmp_path: Path, transitions):
+    """Intake, a plain reopen, or a later-stage swap keep source recovery."""
+    scratch, _, fetched, full = _replaced_scratch(tmp_path, "kept-pre", transitions)
+    assert fp.select_source("kept-pre", scratch, fetched,
+                            decode_check=lambda p: True) == (str(full), "fullview")
+
+
+def test_select_source_keeps_fullview_on_unreadable_manifest(tmp_path: Path):
+    scratch, _, fetched, full = _replaced_scratch(tmp_path, "torn-pre", [])
+    (scratch / "manifest.json").write_text("{torn", encoding="ascii")
+    assert fp.select_source("torn-pre", scratch, fetched,
+                            decode_check=lambda p: True) == (str(full), "fullview")
+
+
+def test_select_source_undecodable_replacement_never_falls_back_to_fullview(
+        tmp_path: Path):
+    """A broken replacement must surface, not silently revert to the old art."""
+    slug = "broken-swap-pre"
+    scratch, initial, fetched, full = _replaced_scratch(tmp_path, slug, [
+        {"op": "REPLACE_SOURCE", "dst": f"{slug}/{slug}_firstinitial.png"}])
+    assert fp.select_source(slug, scratch, fetched,
+                            decode_check=lambda p: Path(p) == full) == (
+        str(initial), "firstinitial")
+
+
+@pytest.mark.parametrize("source_bytes", [b"purchased-copy", b"old-source"])
+def test_reopen_source_reaches_select_source(tmp_path: Path, source_bytes: bytes):
+    """Real `reopen --source` -> select_source, no hand-written manifest.
+
+    old-source is the intake file itself: its hash already agrees with the
+    manifest, so no REPLACE_SOURCE is written, yet the choice was explicit.
+    """
+    import lw_pipeline as lw
+    slug = "e2e-pre"
+    root = tmp_path / "images"
+    for name in (*lw.SCRATCH_DIR.values(), *lw.DONE_DIR.values(), lw.BACKUP):
+        (root / name).mkdir(parents=True, exist_ok=True)
+    done = root / lw.DONE_DIR["first"] / slug
+    done.mkdir()
+    initial = done / f"{slug}_firstinitial.png"
+    initial.write_bytes(b"old-source")
+    man = lw.new_manifest(slug, "orig.png", lw.sha256_file(initial))
+    lw.add_transition(man, "INTAKE", dst=f"{slug}/{initial.name}",
+                      sha_out=lw.sha256_file(initial))
+    (done / "manifest.json").write_text(json.dumps(man), encoding="ascii")
+    source = tmp_path / "chosen.png"
+    source.write_bytes(source_bytes)
+    fetched = tmp_path / "fetched"
+    _fetched_fullview_path(fetched, slug)
+
+    assert lw.main(["--root", str(root), "reopen", slug, "--to", "first",
+                    "--source", str(source), "--yes"]) == 0
+    chosen, kind = fp.select_source(slug, root / lw.SCRATCH_DIR["first"] / slug,
+                                    fetched, decode_check=lambda p: True)
+    assert kind == "firstinitial"
+    assert Path(chosen).read_bytes() == source_bytes
+
+
 def test_select_source_none_when_nothing_present(tmp_path: Path):
     """No fullview and no _firstinitial -> (None, 'none')."""
     slug = "empty-pre"

@@ -1280,7 +1280,11 @@ def cmd_reopen(ctx, slug, to_stage, source, source_url, yes, planned=()):
         if man:
             if source_url:
                 man["source_url"] = source_url
+            # source_initial: record_replace_source writes nothing when --source
+            # is a file the manifest already knew, yet the choice was explicit
+            # and lw_first_pass.first_source_replaced must still see it.
             add_transition(man, "REOPEN", tool="reopen",
+                           params={"source_initial": initial} if initial else None,
                            src=ctx.rel(folder), dst=ctx.rel(dest),
                            note=f"{stage} -> {to_stage}; dropped "
                                 f"{len(stale)} stale milestone(s)")
