@@ -79,6 +79,18 @@ The live queue is now the channel, not the gates. In priority order:
 
 ---
 
+## PREVIOUS SESSION (2026-12-20, session 106) - CI, Dependabot, lane landing, desktop review tooling, clean stage (LEDGER 427-434)
+
+Attended. CI-106 green (c7095ee). Dependabot path B: 30ef368 codeql-action 4.39.6, fa84916 ruff 0.17.7 (win32
+colorama pin kept); PRs 12/13 closed. LANE-LAND: 20261212 + 20261219 landed with fixes de967eb, main ff to e700058
+(LEDGER 428); 20261205 superseded by 2c4fd32 (branch kept). Wallpaper review tooling (lw_wallpaper_rotate.py):
+7924ab8 b7423d6 fea3a51 5e43e9b 315fc62 (LEDGER 429-433); desktop menu = Previous, Next, Decision-only status, next
+stage. Operator cleared the first-pass and clean queues. Cleaning run: 822 slugs, 755 to _cleanneedauth, 64 manual
+queue, 0 failed. Incident: a cleaning run during all-stage review let the operator approve 30 _cleanneedauth by
+mistake; all undone (+2 via reopen). Do NOT run a stage-moving job while the operator is clicking. Still running
+at /done: final pass over clean-approved slugs (detached pythonw, ops/loop/control/progress/final-run.json).
+Next: see LW-NEXT-SESSION.txt CHECKLIST.
+
 ## PREVIOUS SESSION (2026-12-19, session 105) - inbox-only triage (LEDGER 425)
 
 Operator ask: read/process/enact inbox only. 6 unread MAIN notes (v37 FIX+kit, W50, v38 order+kit, W51) were all

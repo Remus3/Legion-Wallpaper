@@ -568,7 +568,8 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   (4b9adc2). Live apply run done. 18 `_cleaninitial` files remain for slugs still in
   cleaning scratch; they sync when those slugs clean.
 
-- **W49-QUEUE - OPEN, OPERATOR (2026-12-04, MAIN ORDER W49 LW-W49-4).** One review page:
+- **W49-QUEUE - OPEN, OPERATOR (2026-12-04, MAIN ORDER W49 LW-W49-4; 2026-12-20: first-pass and clean
+  queues cleared by the operator, final stage pending, LEDGER 434).** One review page:
   `python tools/lw_pipeline.py scan` then `python tools/lw_review_queue.py` writes
   ops/loop/control/review_queue.md (216 waiting at 2026-12-05T03:09Z: 148 first, 65 final,
   3 clean; image path, last gate numbers, approve/reject lines). Done when the operator's
@@ -581,7 +582,8 @@ _Now + Next only. Highest priority at the TOP. Full history in `docs/history_not
   `pipeline-build-slice`, local branch only, never pushes). Read back: Ready, Next Run
   2026-12-05 03:37. Done when a `kind: build` / `pipeline-build-slice` row lands in
   ops/loop/control/headless_usage.jsonl; then review and land the `lane/pipeline-build-*`
-  branch in an attended session. The first slice's content (the sync step) is b037876.
+  branch in an attended session. LANDED 2026-12-20: 20261212 + 20261219 (e700058, LEDGER 428);
+  20261205 superseded by 2c4fd32. The first slice's content (the sync step) is b037876.
 
 - **ANSWERS-OWED - CLOSED 2026-11-29 (275487e, LEDGER 392).** `python
   tools/lw_inbox_responder.py --answers-owed` reads 0: no-reply ORDERs (MAIN ORDER

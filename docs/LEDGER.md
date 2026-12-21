@@ -31,6 +31,29 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+434. DONE **2026-12-20 (session 106 wrap: CI-106, DEPENDABOT-12-13, LANE-LAND, review tooling, queues cleared, clean-stage incident; docs-only).**
+   CI-106: c7095ee green; 315fc62 ci 50696801606 + codeql 50696801678 + identity 50696801726 success (gh run list
+   read back at /done). DEPENDABOT-12-13 via path B: 30ef368 (codeql-action 4.39.6), fa84916 (ruff 0.17.7, win32
+   colorama pin kept); PRs 12/13 closed; machine-wide ruff still 0.17.3. New Dependabot PRs 14 (github-actions group)
+   and 15 (pip group) opened 2026-12-20 - carried. LANE-LAND (LEDGER 428): 20261212 (lw_eye_census) + 20261219
+   (intake refusals log) landed with 3 defect fixes (de967eb), main ff to e700058; 20261205 NOT landed (superseded by
+   2c4fd32; branch kept); 20261212/20261219 refs prunable only with -D (20261219 checked out in lane-0) - recorded,
+   not deleted. Review tooling LEDGER 429-433. Operator decisions: first-pass and clean queues cleared (black screen
+   reached); undos Leona, Ahri (re-rejected by the operator), K/DA Ahri bodysuit (to cleaning, watermark); Xayah final
+   rejected back to 5.Final Scratch; 38+1 first-pass rejects re-queued (unreject_list.txt in the LW scratch root);
+   akali-sfw left rejected; dmy4kn1 re-cropped top-anchored, G1 PASS, operator decided. Operator rule: watermark at
+   first pass = approve (cleaning removes it); reject at first pass only for upscale/crop problems.
+   Cleaning run (progress cleaning-run.json read back): 822 processed, 740 nothing found + 15 inpainted to
+   _cleanneedauth, 64 to the manual queue (31 centre overlay), 0 failed, 3436 s; NVIDIA driver 621.47 with CUDA.
+   INCIDENT: the cleaning run moved _cleanneedauth images into rotation during all-stage review and the operator
+   approved 30 by mistake; all 30 undone, plus 2 unlogged restored via reopen. Rule: never run a stage-moving pipeline
+   job while the operator is clicking; review stage by stage. PIPE-SCAN-RACE hit again: 12 FileNotFoundError approves
+   with no decision-log row (open defect: log the decision even when the scan crashes).
+   In flight at /done: final pass on clean-approved slugs (driver final_driver.py, detached pythonw, progress
+   final-run.json 75/803 at 18:38 local). Worktree reap: 2 removed, 1 kept (lane-0). Empty
+   Worktree/review-stages folder removed (rmdir, empty). Full local suite was blocked repeatedly this session by
+   another tree's exclusive suite overrun.
+
 433. DONE **2026-12-20 (desktop approve/reject check: shortcuts work, repeats are the next stage; end-of-stage popup fixed; right-click Approve/Reject retired; commit in this entry's commit).**
    ASK (operator): "are the approve and reject shortcuts on the desktop working? I've seen repeated images that I just
    approved, and the right-click context menu for approve or reject isn't needed".
@@ -376,137 +399,4 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    Sona +0.035..-0.012, not caught (indistinguishable from clean). Tier-1: fleet_suite_gate REFUSED (another live
    agent's uncommitted tools/lw_presort.py edits), module tests run directly: face_guard + final_pass + comfy +
    gpu_mutex_wiring + path-hygiene tests 219 passed. Ruff clean.
-
-414. DONE **2026-12-07 (PRESORT-PIN: final re-check graded against the deband mask recorded at submit time; commit in this entry's commit).**
-   ROOT CAUSE (LEDGER 411): _prep_final re-derived the G2 mask with TODAY's lw_final_pass.process_array; band_guard
-   (2c4fd32) shrinks that mask, so every slug submitted before it read as a mask mismatch (105-cleanup 1.0459 vs
-   0.9912) and the real 411 run needed an ad-hoc scratch driver pinning lw_final_pass to f218afa.
-   PREMISE CHECK: manifests record no tool sha and no mask bytes; SAVE_WORKING params.deband records radius,
-   range_max, smooth_var_thresh, dither, seed, mask_px, mask_pct and (since 2c4fd32) band_guard
-   {regions, reverted_regions, reverted_px, global_fallback}. deband_mask / band_edge_map / _resize_mask are
-   unchanged fb50c6f -> working tree (only deband16 and band_guard moved).
-   FIX tools/lw_presort.py (TDD): recorded_final_params (the SAVE_WORKING whose sha256_out is the SUBMIT's
-   sha256_in) + pinned_reference_and_mask: raw mask from the recorded radius / range_max, conform plan checked
-   against the recorded resize op, a recorded guard revert removes the zone-2 regions whose waiting pixels equal
-   the reference (global_fallback -> empty), then PINNED to the recorded mask_px (and mask_sha256 when present);
-   a mismatch or missing params -> needs-eye "recorded deband mask not reproducible". process_array is no longer
-   called (tool_output_reproduces dropped; rows carry mask_source "recorded" + mask_px).
-   RED first: 6 new/changed tests failed, the key one with the exact 411 symptom ("mask_pct 0.0 vs recorded
-   37.1875") under a mask-changing band_guard monkeypatch; then 27/27 green. Tier-1: fleet_suite_gate REFUSED
-   (config/final_pass.json uncommitted by another live agent), so run directly: test_lw_presort + review_queue +
-   3 path guards 121 passed (test_lw_final_pass skipped - file under another agent's edit). ruff clean, py_compile ok.
-   Shadow rail unchanged (approve/reject/submit pins pass).
-   REAL RUN with the current, band-guarded lw_final_pass and no pin, 58 min: 258 slugs - recommended 252,
-   needs-eye 6, flagged 0 (first 186/3/0, clean 0/3/0, final 66/0/0); every final row mask_source recorded,
-   105-cleanup G2 PASS at 38557 px, 281-cleanup 0 px. needs-eye = the same 6 as 411 (3 first-pass recorded FLAG
-   band_delta 0.0504-0.0574; 3 clean passthroughs without a stage gate). Read back
-   ops/runtime/presort/2026-12-07.json + review_queue.md top section. Nothing approved, rejected or submitted.
-   FIELD GAP (later slice, lw_final_pass.py untouched here - another agent is editing it): save_working_params
-   should also record (a) mask_sha256 = sha256(np.packbits(output-scale bool mask)) - presort already checks it
-   when present (test pinned); (b) guard_zone (GUARD_ZONE; presort assumes 2, the 2c4fd32 value); (c) the tool
-   identity (git sha or sha256 of lw_final_pass.py). Until then the pin is mask_px plus the reverted-region rule.
-   Reverse if: lw_final_pass changes deband_mask itself - the mask_px pin then reads needs-eye and the record must
-   carry the mask (gap a) instead.
-
-413. DONE **2026-12-07 (HERMETIC-RQ: live review_queue.md vs the fleet_test_guard session snapshot; commit in this entry's commit).**
-   ROOT CAUSE (premise CORRECTED): no test wrote the live ops/loop/control/review_queue.md. The kit's session-scoped
-   _fleet_live_state_guard snapshots ops/loop/control by (size, mtime) and fails each xdist worker's session teardown
-   when a watched file moves; lw_presort / lw_review_queue (operator-run, after a first-pass batch) rewrite that file on
-   their own schedule, so one mid-suite rewrite = one ERROR per worker (8 at -n 8). REPRODUCED: a scratch loop
-   rewriting the file with its own bytes every 0.2 s gave 2 ERRORs at -n 2 and 1 serially ("changed 1
-   (ops/loop/control/review_queue.md)"). LATENT TWIN found by the RED arm: rq.OUT / lw_presort.REVIEW_MD defaulted to
-   the live path in tests, so any default-path call would have overwritten the live page (the RED run did once; the
-   page was re-rendered from live state by `python tools/lw_review_queue.py`, presort + ladder sections kept by splice).
-   FIX (tests only; tools untouched): conftest extra_ignore adds ops/loop/control/review_queue.md (the
-   headless_budget.json pattern the kit docstring prescribes), and protection moves to the writer in the one autouse
-   _lw_live_state_redirect fixture: rq.OUT and lw_presort.REVIEW_MD -> tmp_path/control/review_queue.md, and
-   Path.write_text / write_bytes / replace onto the live review_queue.md (or its .tmp sibling) raise. No assertion
-   weakened. TEST: tests/test_hermetic_review_queue.py (5 arms: ignore glob present, both defaults under tmp_path,
-   default-path main lands in tmp, a write onto the live path is refused before any byte lands). RED 4 failed + 1
-   teardown error, then green. RACE PROOF: 4 runs (3 at -n 2, 1 serial) of the review-queue/presort/hermetic/redirect
-   files under 199 live rewrites -> 0 errors; live sha unchanged across the green runs. Full suite via
-   fleet_suite_gate: 4767 passed 19 skipped (parallel) + 184 passed 1 skipped (serial), rc 0. A first attempt hung
-   after an xdist "node down" (gw7) at 99 pct under GPU load; same pre-existing flake as ops/runtime/suite_1223.txt.
-   SIBLINGS: every other non-ignored ops/loop/control file was last written 2026-07-27..11-01 (loop controller
-   artifacts directive.md / cycle.txt / budget.json / run_id.txt / truth_gate_claims.json, STOP sentinel) - dormant,
-   left watched; ignore them only if the loop controller is re-armed. moon_sync_outbox stays watched (kit choice).
-
-412. DONE **2026-12-07 (FACE-BRINGUP step 3 proposed + eye-check gating and per-face guards; ADR-014 Proposed; commit in this entry's commit).**
-   ADR: docs/adr/ADR-014 (Proposed - pending operator ratification): face-repair checkpoint Illustrious-XL v2.0 at
-   guide 1024 / max 2048 / denoise 0.30, Animagine XL 4.0 fallback; alternatives WAI / NoobAI / photo restorers (never);
-   reverse if the operator picks another or a re-bench on eye-flagged faces ranks one higher. Does not touch ADR-011.
-   EYE-CHECK SOURCE (premise CORRECTED): no eye check existed in code. Spec only: docs/research/AUDIT_GATES.md:331-336
-   (log-only, unvalidated) + final-pass skill step 1.1; vision gates tools/lw_pipeline.py:1745-1746 hold only
-   vision-anat / anat_. Implemented from the spec in tools/lw_face_guard.py, calibrated on the 4 bench faces judged
-   clean: the spec rules flagged 4/4 (0 highlights on dim irises, mirror r 0.08-0.27 on 3/4 views), so only > 4
-   highlights flags; 0 highlights + low mirror are logged. Slug-level operator / vision flags via config flag_slugs.
-   Small faces (< 200 px) and no-eye faces skipped.
-   GUARDS per face component (revert that face on fail): iris hue > 20 deg, skin dE76 > 2.0 on skin-like px, face-crop
-   laplacian ratio < 0.85. Output composed from input + accepted components; outside-mask identity asserted in
-   face_stage and re-checked in process_slug (composite_outside_px; a leak = G2 FAIL, no submit - tested).
-   WIRING: lw_final_pass.face_pass behind config/final_pass.json face_repair.enabled = false (ships OFF; flipping it is
-   the ratification act); degraded skips for disabled / comfyui_absent / checkpoint_absent / detect_failed /
-   comfy_error / gpu_busy / conform_resample; raw errors only in error_log + stderr. tools/lw_face_detect.py (ComfyUI
-   venv, CPU). lw_comfy.server() + repair_faces(): headless 127.0.0.1, CREATE_NO_WINDOW, taskkill /T on exit, GPU mutex
-   around the prompt only (server spawned before the hold; added to test_gpu_mutex_wiring ACQUIRE_SITES after the
-   census test caught the unwired cuda string - first suite run 1 failed, fixed). Never CodeFormer/GFPGAN.
-   TDD: test_lw_face_guard.py RED (collection error), 22 green; lw_comfy +7 RED (6 failed) then green (19);
-   lw_final_pass +13 RED (10 failed) then green (49). Mutants killed: compose-region, composite leak check, flag gate,
-   face_lap, iris, skin; all restored byte-exact.
-   VALIDATION (scratch copies of the 5 bench frames only; GPU mutex waited behind a live first-pass batch): gated run
-   5/5 none_flagged, ComfyUI never started, output == input; forced run (flag_slugs) Illustrious set B: 4/4 eye-bearing
-   faces all_reverted on face_lap only (0.716/0.765/0.716/0.679 = bench numbers), leak 0, changed px 0; guards replayed
-   on all 40 bench outputs revert 39/40 and catch every set-A iris drift and the ahri set-A skin darkening; Sona's
-   darkening (skin dE <= 1.41) NOT caught - open. Live re-check found a relative-work-dir bug (ComfyUI cwd = install,
-   LoadImage 400); dirs now resolved absolute, regression test, re-check passed. Recorded in the bench doc.
-   SUITE (fleet_suite_gate, this tree incl. another agent's uncommitted lw_presort edits): run 3 = 4762 passed 19 skipped
-   + serial 184 passed 1 skipped, rc 0. Run 2 had 8 teardown errors from an external write to
-   ops/loop/control/review_queue.md at 03:41 (concurrent presort/first-pass), not this change.
-   NEXT: a real eye-flagged slug list to calibrate the gate's recall and face_lap for broken faces; a local skin measure.
-   No pipeline image written, moved, approved or submitted; no weights or image bytes in the repo.
-
-411. DONE **2026-12-07 (Phase A shadow pre-sort of the approval queues + ADR-009 ladder-candidates page; session 104 rulings R3/R5/R1).**
-   Built TDD: tools/lw_presort.py (ecfbc37, path-hygiene fix 4281dcd) + tests/test_lw_presort.py (21 tests) + section
-   splicing in tools/lw_review_queue.py (marked sections survive a queue re-render). Reviewers per waiting slug:
-   integrity (needauth sha = SUBMIT sha256_out), recorded gate, gate re-run reproducing it (G1 first; G1+G2 final;
-   global-filter + passthrough identity clean), format 2560x1440 8-bit RGB PNG, ADR-008 vision flags (anat_ forces
-   flagged). FR in chunked .venv-metrics children, CREATE_NO_WINDOW. Never approves/rejects/submits/saves and never
-   writes under images/: pinned by raising lw_pipeline entry points + guarded Popen + byte/mtime snapshot; both
-   mutants (an approve call, an image touch) killed, source restored byte-exact. Final re-run reads needs-eye (not
-   FAIL) when the deband mask differs from the recorded deband_mask_pct - the in-flight band-guard edit (2c4fd32)
-   changed 105-cleanup's mask 1.0459 -> 0.9912 and turned G2 into a false FAIL in the pilot; the real run used a
-   scratch driver pinning lw_final_pass to f218afa (the submitting version). Real run 59 min (GPU shared with the
-   ComfyUI bench), intake running concurrently: 217 slugs read live - recommended 211, needs-eye 6, flagged 0
-   (first 145/3/0, clean 0/3/0, final 66/0/0). needs-eye: 3 first-pass recorded+reproduced FLAG band_delta
-   0.0504-0.0574; 3 clean passthroughs with no stage gate verdict on record. Read back:
-   ops/runtime/presort/2026-12-07.json counts above; review_queue.md top section + "Ladder candidates" section (9 slugs,
-   candidate path, verify numbers, save-working --tool lama --allow-ladder + submit --actor operator). Registered
-   nothing. Reverse if: see ruling R3 (operator approves directly, or Phase B via a new ADR).
-
-410. DONE **2026-12-07 (FACE-BRINGUP steps 1-2: ComfyUI cu128 install + 4-checkpoint face-repair bench; commit in this entry's commit).**
-   INSTALL (outside the repo): ComfyUI git 237920d in a py3.12 venv, torch 2.11.0+cu128 (sm_120 OK on the RTX 5070),
-   Impact Pack ae36fec + Impact Subpack b4bf952 (ultralytics 8.4.229) + ComfyUI-FBCNN c737c93, at
-   <sidecar-drive>:\Sidecars\LW\ComfyUI (E: had 809 GB free, C: 42 GB). Detectors: face_yolov8m (Apache-2.0),
-   Anzhc Face seg v4 + Eyes seg hd (AGPL-3.0, local use only). Animagine XL 4.0 read in place via extra_model_paths.
-   Git + venv + official cu128 wheels chosen over the portable 7z (same upstream, smaller supply-chain surface).
-   CHECKPOINTS (all public, no credentials, gated skips: none): Animagine XL 4.0 opt (control), Illustrious-XL v2.0
-   (HF, openrail-m), NoobAI-XL v1.1 eps (HF, fair-ai-public-license-1.0-sd), WAI-illustrious-SDXL v17 (Civitai 827184,
-   sha256 matches the API).
-   BENCH: copies of 5 _finalinitial frames (face 715/552/312/284/167 px), masked FaceDetailer, fixed seed, 2 parameter
-   sets x 4 models = 40 runs under the GPU mutex, headless localhost server, CREATE_NO_WINDOW. G2 outside-mask
-   identity 40/40 (0 changed px outside the 8 px-dilated mask); G1 fails only on face softening of the 715 px face
-   (lap_ratio 0.91-0.94 < 0.95), plus one set-A band_delta 4e-5. Set B (guide 1024 / max 2048 / denoise 0.30) halves
-   face LPIPS (0.12 -> 0.05) and removed iris colour drift seen in set A. Blind independent sub-agent review of
-   shuffled crop sheets: rank-sum over both sets Illustrious v2.0 17, Animagine 20, WAI 20, NoobAI 23; no model
-   clearly improved an already-clean face; Sona skin darkens on every model.
-   PICK (provisional, adjudicated here; operator pick + ADR = ROADMAP step 3): Illustrious-XL v2.0 at set B.
-   Alternatives: Animagine (runner-up, zero-download fallback), WAI (best face lap 0.723 but Civitai merge),
-   NoobAI (last visually). Why: best blind rank, metrics within noise, most permissive licence of the family.
-   CODE: tools/lw_comfy.py (workflow builder, localhost server argv inside the LW port block, no-console popen
-   kwargs, injectable submit-and-poll, comfy_dir() via lw_paths) + tests/test_lw_comfy.py (12), RED first
-   (collection error, module absent), then green; ruff clean. NOT yet wired into lw_final_pass (next step in the
-   bench doc: iris-hue / skin-tone / face-lap per-edit checks and eye-flag gating first, then wire test-first).
-   Tier-1 gate run: 121 passed, 1 failed = tests/test_no_absolute_machine_paths.py on tools/lw_presort.py:359
-   (commit ecfbc37, another agent's), not this change. Doc: docs/research/2026-12-07-face-bringup-bench.md.
-   No pipeline image approved, moved or written; no weights or image bytes in the repo.
 
