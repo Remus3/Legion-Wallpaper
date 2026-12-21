@@ -1136,13 +1136,17 @@ def _set_aside(shown) -> Path:
 def _pipeline(pipeline_fn, images_dir, argv):
     """Run one lw_pipeline command; its console text goes to the log, because
     pythonw has no console to show it on."""
+    import lw_pipeline
     if pipeline_fn is None:
-        import lw_pipeline
         pipeline_fn = lw_pipeline.main
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
             code = pipeline_fn(["--root", str(images_dir), *argv])
+    except lw_pipeline.StateRefreshError as exc:
+        # The decision is made: it must get its row, or undo cannot see it.
+        _log(f"pipeline {argv[0]} {argv[1]} stands, {exc}")
+        return 0
     except (Exception, SystemExit) as exc:  # noqa: BLE001 - raw error to the log only
         _log(f"pipeline {argv[0]} {argv[1]} crashed: {type(exc).__name__}: {exc}")
         return 1
@@ -1233,7 +1237,12 @@ def _apply_click(config, row, images_dir, pipeline_fn):
         if code != 0:
             return False, False, f"could not {verb} {label} (see logs)", slug
         entry["store"] = store.relative_to(images_dir).as_posix()
-        entry["after"] = _slug_files(images_dir, slug)
+        try:
+            entry["after"] = _slug_files(images_dir, slug)
+        except OSError as exc:
+            # A batch already took the slug further; undo refuses on None.
+            _log(f"{verb}-current {slug} moved on at once: {type(exc).__name__}: {exc}")
+            entry["after"] = None
     entry["action"] = action
     entry["to"] = _where(images_dir, slug) if slug else entry.get("root_to", "-")
     _append_jsonl(decision_log_path(config), entry)
@@ -1386,7 +1395,10 @@ def undo(config, which, images_dir=None) -> tuple:
                 ctx = pl.Ctx(images_dir)
                 ctx.log(slug, "UNDO", row.get("to") or "-", row.get("from") or "-", "0" * 12,
                         note=f"desktop {row['verb']} of {row['image']} undone")
-                pl.refresh_state(ctx)
+                try:
+                    pl.refresh_state(ctx)
+                except pl.StateRefreshError as exc:  # put back already: row it
+                    _log(f"undo {slug} stands, {exc}")
             _append_jsonl(decision_log_path(config), {
                 "time_utc": _utc_now_ms(), "action": "undo", "undoes": row["time_utc"],
                 "slug": slug, "image": row["image"]})

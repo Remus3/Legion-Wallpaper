@@ -16,6 +16,7 @@ Exit codes: 0 ok, 1 anomalies found, 2 precondition/argument error,
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -77,6 +78,7 @@ NEAR_DUP_ACCEPT = 8
 NEAR_DUP_REVIEW = 14
 STALE_PART_SECONDS = 86400.0
 STALE_LOCK_SECONDS = 3600.0
+SCAN_RACE_TRIES = 5        # reads of one slug that keeps moving during a scan
 
 RESERVED_NAMES = (
     {"con", "prn", "aux", "nul"}
@@ -97,6 +99,11 @@ class PipelineError(Exception):
         super().__init__(msg)
         self.code = code
         self.slug = slug  # the existing slug a refusal matched, when known
+
+
+class StateRefreshError(Exception):
+    """The op itself is complete on disk, in the manifest and in the log; only
+    the pipeline_state.json rebuild after it failed (the next op redoes it)."""
 
 
 # ---------------------------------------------------------------- helpers
@@ -407,6 +414,117 @@ def _analyze_folder(folder, slug, stage, kind, anomalies):
     return milestones, working_max
 
 
+def _slug_entries(root, slug):
+    """Where `slug` is right now, in the shape of scan_tree's presence rows."""
+    entries = []
+    for stage in STAGES:
+        for kind, dirname in (("scratch", SCRATCH_DIR[stage]),
+                              ("done", DONE_DIR[stage])):
+            folder = root / dirname / slug
+            if folder.is_dir():
+                entries.append((_folder_ordinal(stage, kind), kind, stage, folder))
+    if (root / BACKUP / slug).is_dir():
+        entries.append((9, "backup", None, root / BACKUP / slug))
+    return entries
+
+
+def _scan_slug_racing(root, slug, entries, verify, anomalies):
+    """_scan_slug for a tree other processes are moving folders in.
+
+    A folder listed by scan_tree can be gone when it is read (an approve during
+    a batch, 2026-12-20): look the slug up again and read it where it is now.
+    None when it has left the pipeline. A missing stage folder, or a slug that
+    never settles, still raises."""
+    for attempt in range(1, SCAN_RACE_TRIES + 1):
+        found = []
+        try:
+            info = _scan_slug(slug, entries, verify, found)
+        except FileNotFoundError:
+            if attempt == SCAN_RACE_TRIES \
+                    or not all(e[3].parent.is_dir() for e in entries):
+                raise
+            entries = _slug_entries(root, slug)
+            if not entries:
+                return None
+            continue
+        anomalies.extend(found)
+        return info
+
+
+def _scan_slug(slug, entries, verify, anomalies):
+    """One slug's state row; appends what is wrong with it to `anomalies`."""
+    entries.sort(key=lambda e: e[0])
+    pipeline_entries = [e for e in entries if e[0] <= 8]
+    scratch_entries = [e for e in pipeline_entries if e[1] == "scratch"]
+    done_entries = [e for e in pipeline_entries if e[1] == "done"]
+    if len(scratch_entries) > 1:
+        anomalies.append({"slug": slug, "class": "SPLIT_STATE",
+                          "detail": f"slug in {len(scratch_entries)} scratch folders",
+                          "resumable": False})
+    if pipeline_entries:
+        ordn, kind, stage, folder = pipeline_entries[-1]
+        state = STATE_NAME[ordn]
+    else:
+        ordn, kind, stage, folder = entries[-1]
+        state = "PASSED"
+
+    substate = None
+    working_max = 0
+    img_anoms_before = len(anomalies)
+    for e_ord, e_kind, e_stage, e_folder in pipeline_entries:
+        ms, wmax = _analyze_folder(e_folder, slug, e_stage, e_kind, anomalies)
+        names = {m[0]["stage"] + m[0]["phase"] for m in ms}
+        if e_kind == "scratch":
+            working_max = max(working_max, wmax)
+            if e_stage + "done" in names:
+                substate = "APPROVED_PENDING_MOVE"
+                anomalies.append({"slug": slug, "class": "APPROVED_PENDING_MOVE",
+                                  "detail": str(e_folder), "resumable": True})
+            elif e_stage + "needauth" in names:
+                substate = "NEEDAUTH"
+            elif ms:
+                substate = "EDITING"
+                if e_stage + "initial" not in names:
+                    anomalies.append({"slug": slug, "class": "MISSING_INITIAL",
+                                      "detail": str(e_folder), "resumable": False})
+            else:
+                residue = [p.name for p in e_folder.iterdir()
+                           if p.name not in SIDECAR_NAMES]
+                anomalies.append({"slug": slug, "class": "SCRATCH_RESIDUE",
+                                  "detail": "{}: {}".format(e_folder, residue or "empty"),
+                                  "resumable": not residue})
+
+    # STALE_DONE: two done-tier folders coexist (FM-02 resumable GC)
+    if len(done_entries) > 1:
+        for e in done_entries[:-1]:
+            anomalies.append({"slug": slug, "class": "STALE_DONE",
+                              "detail": f"{e[3]} superseded by {done_entries[-1][3]}",
+                              "resumable": True})
+
+    if verify:
+        _verify_folders(slug, [e[3] for e in entries], anomalies)
+
+    man = load_manifest(folder)
+    last_ts = None
+    if man and man.get("transitions"):
+        last_ts = man["transitions"][-1].get("ts")
+    files = []
+    for p in sorted(folder.iterdir()):
+        if p.is_file() and p.name not in SIDECAR_NAMES:
+            entry = {"name": p.name, "bytes": p.stat().st_size,
+                     "mtime": iso_of(p.stat().st_mtime)}
+            if verify:
+                entry["sha256"] = sha256_file(p)
+            files.append(entry)
+    return {
+        "state": state, "substate": substate,
+        "stage_folder": folder.parent.name,
+        "working_max": working_max, "last_op_ts": last_ts,
+        "files": files,
+        "anomalies": [a["class"] for a in anomalies[img_anoms_before:]],
+    }
+
+
 def scan_tree(ctx, verify=False, slug_filter=None):
     root = ctx.root
     anomalies = []
@@ -441,76 +559,9 @@ def scan_tree(ctx, verify=False, slug_filter=None):
     for slug, entries in sorted(presence.items()):
         if slug_filter and slug != slug_filter:
             continue
-        entries.sort(key=lambda e: e[0])
-        pipeline_entries = [e for e in entries if e[0] <= 8]
-        scratch_entries = [e for e in pipeline_entries if e[1] == "scratch"]
-        done_entries = [e for e in pipeline_entries if e[1] == "done"]
-        if len(scratch_entries) > 1:
-            anomalies.append({"slug": slug, "class": "SPLIT_STATE",
-                              "detail": f"slug in {len(scratch_entries)} scratch folders",
-                              "resumable": False})
-        if pipeline_entries:
-            ordn, kind, stage, folder = pipeline_entries[-1]
-            state = STATE_NAME[ordn]
-        else:
-            ordn, kind, stage, folder = entries[-1]
-            state = "PASSED"
-
-        substate = None
-        working_max = 0
-        img_anoms_before = len(anomalies)
-        for e_ord, e_kind, e_stage, e_folder in pipeline_entries:
-            ms, wmax = _analyze_folder(e_folder, slug, e_stage, e_kind, anomalies)
-            names = {m[0]["stage"] + m[0]["phase"] for m in ms}
-            if e_kind == "scratch":
-                working_max = max(working_max, wmax)
-                if e_stage + "done" in names:
-                    substate = "APPROVED_PENDING_MOVE"
-                    anomalies.append({"slug": slug, "class": "APPROVED_PENDING_MOVE",
-                                      "detail": str(e_folder), "resumable": True})
-                elif e_stage + "needauth" in names:
-                    substate = "NEEDAUTH"
-                elif ms:
-                    substate = "EDITING"
-                    if e_stage + "initial" not in names:
-                        anomalies.append({"slug": slug, "class": "MISSING_INITIAL",
-                                          "detail": str(e_folder), "resumable": False})
-                else:
-                    residue = [p.name for p in e_folder.iterdir()
-                               if p.name not in SIDECAR_NAMES]
-                    anomalies.append({"slug": slug, "class": "SCRATCH_RESIDUE",
-                                      "detail": "{}: {}".format(e_folder, residue or "empty"),
-                                      "resumable": not residue})
-
-        # STALE_DONE: two done-tier folders coexist (FM-02 resumable GC)
-        if len(done_entries) > 1:
-            for e in done_entries[:-1]:
-                anomalies.append({"slug": slug, "class": "STALE_DONE",
-                                  "detail": f"{e[3]} superseded by {done_entries[-1][3]}",
-                                  "resumable": True})
-
-        if verify:
-            _verify_folders(slug, [e[3] for e in entries], anomalies)
-
-        man = load_manifest(folder)
-        last_ts = None
-        if man and man.get("transitions"):
-            last_ts = man["transitions"][-1].get("ts")
-        files = []
-        for p in sorted(folder.iterdir()):
-            if p.is_file() and p.name not in SIDECAR_NAMES:
-                entry = {"name": p.name, "bytes": p.stat().st_size,
-                         "mtime": iso_of(p.stat().st_mtime)}
-                if verify:
-                    entry["sha256"] = sha256_file(p)
-                files.append(entry)
-        images[slug] = {
-            "state": state, "substate": substate,
-            "stage_folder": folder.parent.name,
-            "working_max": working_max, "last_op_ts": last_ts,
-            "files": files,
-            "anomalies": [a["class"] for a in anomalies[img_anoms_before:]],
-        }
+        info = _scan_slug_racing(root, slug, entries, verify, anomalies)
+        if info is not None:
+            images[slug] = info
 
     counts = {k: 0 for k in ("pending_intake first_scratch first_done "
                              "clean_scratch clean_done final_scratch final_done "
@@ -628,10 +679,16 @@ def write_state(ctx, world):
 
 
 def refresh_state(ctx):
-    """Post-mutation contract: rescan + atomic state rewrite."""
+    """Post-mutation contract: rescan + atomic state rewrite.
+
+    Runs last, so a failure here is a StateRefreshError: the op stands."""
     if ctx.dry:
         return
-    write_state(ctx, scan_tree(ctx))
+    try:
+        write_state(ctx, scan_tree(ctx))
+    except Exception as exc:
+        raise StateRefreshError(
+            f"status refresh failed: {type(exc).__name__}: {exc}") from exc
 
 
 # ---------------------------------------------------------------- lookups
@@ -1679,7 +1736,9 @@ def cmd_reject_shown(ctx, slug, name, note):
 
     if name == milestone_name(slug, "last", "done") \
             and folder.parent.name == DONE_DIR["last"]:
-        _end_review_reject(ctx, slug, note)
+        # The refresh at the end of this function reports; the hold comes first.
+        with contextlib.suppress(StateRefreshError):
+            _end_review_reject(ctx, slug, note)
     elif ordinal >= 0:
         to_stage = STAGES[ordinal]
         backup = ctx.root / BACKUP / slug
@@ -1701,7 +1760,8 @@ def cmd_reject_shown(ctx, slug, name, note):
         for p in _stale_after(folder, slug, to_stage):
             if sha256_file(p) not in kept:
                 kept.add(ops.safe_copy(p, backup, next_archive_slot(backup, p.name).name))
-        cmd_reopen(ctx, slug, to_stage, source, None, True, planned=kept)
+        with contextlib.suppress(StateRefreshError):
+            cmd_reopen(ctx, slug, to_stage, source, None, True, planned=kept)
     if ctx.dry:
         return 0
 
