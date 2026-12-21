@@ -117,6 +117,10 @@ Flow per file: detect -> gate -> mask -> inpaint -> verify (see
   sources - blockiness amplifies through any upscaler. This lives at the
   first-stage boundary but is a final-stage-owned quality concern.
 - Exact 2560x1440 conformance check (PNG, sRGB, 8-bit, metadata scrubbed).
+- Colour: the first pass converts a source with a non-sRGB ICC profile to sRGB
+  (`tools/lw_color.py`: relative colorimetric, black point compensation); the
+  final pass does the same for an older input. A profile that measures equal to
+  sRGB changes no pixel; undefined colour is refused.
 
 ### 2.4 last = fresh-eyes regression
 

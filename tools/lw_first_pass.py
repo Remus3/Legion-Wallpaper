@@ -50,6 +50,7 @@ from pathlib import Path
 # lw_g1_gate is stdlib+numpy at import time (pyiqa/torch are lazy inside it), so
 # importing verdict/DEFAULT_G1_THRESHOLDS here is CI-safe.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lw_color  # noqa: E402
 import lw_paths  # noqa: E402  (sibling tool, not a package)
 from lw_g1_gate import DEFAULT_G1_THRESHOLDS, verdict  # noqa: E402
 
@@ -703,6 +704,9 @@ def condition_source(src_path, tmp_dir, crop_sides=None):
     - 'ok'         -> returns src_path unchanged, cropped False.
     - 'crop_ok'    -> writes a center-cropped exact-16:9 temp PNG, cropped True.
     - 'crop_heavy' -> returns (None, plan) so the caller HOLDs.
+    A source in another colour space is converted to sRGB here (plan["color"]),
+    so the upscale and the G1 reference see the same numbers; 'ok' then returns
+    the converted temp PNG. Undefined colour raises lw_color.ColorProfileError.
 
     `crop_sides` is the operator override - either a list of permitted sides or
     a {side: offset} dict (see resolve_crop_box). It anchors the crop AND
@@ -726,10 +730,13 @@ def condition_source(src_path, tmp_dir, crop_sides=None):
         if crop_sides:
             plan["crop_sides"] = crop_instruction_record(crop_sides)
         if cls == "ok":
-            return src_path, plan
+            path, plan["color"] = lw_color.srgb_file(
+                src_path, os.path.join(str(tmp_dir), Path(src_path).stem + "_srgb.png"))
+            return path, plan
         if cls == "crop_heavy":
             return None, plan
-        cropped_img = im.convert("RGB").crop(box)
+        srgb, plan["color"] = lw_color.to_srgb(im)
+        cropped_img = srgb.convert("RGB").crop(box)
     stem = Path(src_path).stem
     out = os.path.join(str(tmp_dir), stem + "_crop16x9.png")
     cropped_img.save(out, format="PNG")
@@ -827,7 +834,10 @@ def process_slug(slug, source_urls, tmp_dir, dry_run=False, crop_sides=None):
         return plan
 
     # Condition (write cropped temp if crop_ok), then upscale.
-    conditioned, cplan = condition_source(src, tmp_dir, crop_sides=crop_sides)
+    try:
+        conditioned, cplan = condition_source(src, tmp_dir, crop_sides=crop_sides)
+    except lw_color.ColorProfileError as exc:
+        return {**plan, "status": "error", "reason": f"source colour profile: {exc}"}
     up_out = os.path.join(str(tmp_dir), slug + "_firstpass_up.png")
     audit = run_upscale(conditioned, up_out)
 
@@ -870,6 +880,8 @@ def process_slug(slug, source_urls, tmp_dir, dry_run=False, crop_sides=None):
                           ("backend", "model", "scale", "src_dims",
                            "up_dims", "out_dims", "usm_applied",
                            "source_mode", "alpha_flattened")},
+        # Source profile and whether it was converted; lw_presort reads it.
+        "color": cplan.get("color"),
     }
     pipeline_annotate(slug, source_url, annotate_payload)
 

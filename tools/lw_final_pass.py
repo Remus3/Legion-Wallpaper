@@ -25,7 +25,8 @@ Per image (RESTORATION_PLAN 2.3, final-pass.md 2-3):
      16:9 -> rejected back with a note, never stretched.
   3. Export 16->8 bit with a blue-noise dither inside the deband mask only;
      outside it the pixels are the exact rounding of the input. PNG, RGB,
-     8-bit, no ancillary chunks (sRGB by convention, metadata scrubbed).
+     8-bit, no ancillary chunks (sRGB by convention, metadata scrubbed). An
+     input in another colour space is converted first (lw_color.to_srgb).
 Gates: G1 (FR drift vs _finalinitial at common scale, laplacian ratio, halo,
 banding delta <= 0 hard) and G2 (outside-deband-mask identity). PASS/FLAG
 submit to _finalneedauth; FAIL is listed and not submitted. This tool never
@@ -53,6 +54,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lw_color  # noqa: E402
 import lw_comfy  # noqa: E402
 import lw_face_guard  # noqa: E402
 import lw_paths  # noqa: E402  (sibling tool, not a package)
@@ -822,11 +824,12 @@ def process_slug(slug, work_dir, fr_metrics=None, face_cfg=None):
     work_dir.mkdir(parents=True, exist_ok=True)
     init = _scratch(slug) / f"{slug}_finalinitial.png"
     with Image.open(init) as im:
-        icc = im.info.get("icc_profile")
-        src = np.asarray(im.convert("RGB"))
-    if icc and b"sRGB" not in icc:
-        return {"slug": slug, "status": "rejected",
-                "reason": "non-sRGB ICC profile on _finalinitial"}
+        try:
+            srgb, color = lw_color.to_srgb(im)
+        except lw_color.ColorProfileError as exc:
+            return {"slug": slug, "status": "rejected",
+                    "reason": f"_finalinitial colour profile: {exc}"}
+        src = np.asarray(srgb.convert("RGB"))
     face_cfg = face_cfg if face_cfg is not None else load_face_config()
     plan = conform_plan(src.shape[1], src.shape[0])
     if plan["op"] == "none":
@@ -850,6 +853,7 @@ def process_slug(slug, work_dir, fr_metrics=None, face_cfg=None):
     face_masks = (face_mask_record(src, face["union_mask"], info["mask"])
                   if faced else None)
     params = save_working_params(info, face, face_masks)
+    params["color"] = color
     _pipe_ok("save-working", slug, "--from", str(out_path), "--tool",
              TOOL_NAME, "--params", json.dumps(params))
     g2 = g2_verdict(info["reference"], out8, info["mask"])

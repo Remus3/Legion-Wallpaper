@@ -49,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
+import lw_color  # noqa: E402
 import lw_final_pass as finalp  # noqa: E402
 import lw_first_pass as firstp  # noqa: E402
 import lw_paths  # noqa: E402
@@ -245,6 +246,9 @@ def _prep_first(item, audit, work):
         raise ValueError(f"unknown source_choice {kind!r}")
     if not src:
         raise ValueError(f"{kind} source not found")
+    # Only submissions that recorded a conversion were graded against one.
+    if (audit.get("color") or {}).get("action") == "converted":
+        src, _ = lw_color.srgb_file(src, Path(work) / f"first_{slug}_srgb.png")
     box = audit.get("crop_box")
     if audit.get("cropped") and box:
         with Image.open(src) as im:
@@ -437,7 +441,7 @@ def _prep_final(item, audit, work):
     slug = item["slug"]
     init = item["folder"] / f"{slug}_finalinitial.png"
     with Image.open(init) as im:
-        src = np.asarray(im.convert("RGB"))
+        src = np.asarray(lw_color.to_srgb(im)[0].convert("RGB"))
     with Image.open(item["needauth"]) as im:
         sub = np.asarray(im.convert("RGB"))
     # G2 is graded against the mask RECORDED at submit time, never one

@@ -86,6 +86,19 @@ def _bind_gpu_busy():
 GpuBusy = _bind_gpu_busy().GpuBusy
 
 
+def _color():
+    """Bind tools/lw_color.py BY PATH, for the reasons in _model_pins. It is
+    PIL + numpy + stdlib, so the import contract holds."""
+    mod = _sys.modules.get("lw_color")
+    if mod is None:
+        path = _Path(__file__).resolve().parent / "lw_color.py"
+        spec = _importlib_util.spec_from_file_location("lw_color", path)
+        mod = _importlib_util.module_from_spec(spec)
+        _sys.modules["lw_color"] = mod
+        spec.loader.exec_module(mod)
+    return mod
+
+
 def _model_pins():
     """Bind tools/lw_model_pins.py BY PATH (the _bind_gpu_busy pattern, same reasons).
 
@@ -581,32 +594,8 @@ def measure_tile_peak(src_path, model_path, tiles, device="cuda"):
     return rows
 
 
-def first_pass(
-    src_path,
-    out_path,
-    backend="spandrel",
-    model_path=None,
-    target=TARGET,
-    usm=USM_DEFAULT,
-    tile=DEFAULT_TILE,
-    overlap=DEFAULT_OVERLAP,
-):
-    """Orchestrate one first-pass upscale and write the finished PNG atomically.
-
-    Picks the backend, gets the raw 4x PIL image, calls _finish (one Lanczos
-    downscale to `target`, one clamped unsharp mask - both skipped when the raw
-    image is already exactly `target`, see _usm_applies), and saves the PNG to
-    out_path atomically (write tmp, then os.replace). Returns a full audit dict.
-
-    The audit records both `usm` (the CONFIGURED recipe, always present) and
-    `usm_applied` (whether that recipe actually ran on this image).
-
-    The audit dict deliberately omits a wall-clock timestamp - the caller
-    stamps time (see ts_note). time.time() is used only for durations.
-    """
-    t0 = time.time()
-    src_sha256 = _sha256(src_path)
-
+def _raw_upscale(src_path, out_path, backend, model_path, target, tile, overlap, t0):
+    """(raw image, meta) for an sRGB source: the source gate, then a backend."""
     # G0 over-target source-gate. Open the source once and read its dims. If it
     # already covers the target in both axes, skip the AI 4x entirely (see
     # _covers_target) and take a downscale-only path: the raw image IS the
@@ -615,10 +604,6 @@ def first_pass(
     # takes over.
     with Image.open(src_path) as _src_probe:
         src_w, src_h = _src_probe.size
-        # Read the source mode BEFORE any convert("RGB"). The probe opens the
-        # same file every backend re-opens, so this covers both branches.
-        source_mode = _src_probe.mode
-        source_has_alpha = _has_alpha(_src_probe)
         if _covers_target(src_w, src_h, target):
             raw = _src_probe.convert("RGB")
             meta = {
@@ -645,6 +630,50 @@ def first_pass(
             raw, meta = upscale_ncnn(src_path, ncnn_tmp)
         else:
             raise ValueError(f"unknown backend: {backend!r}")
+    return raw, meta
+
+
+def first_pass(
+    src_path,
+    out_path,
+    backend="spandrel",
+    model_path=None,
+    target=TARGET,
+    usm=USM_DEFAULT,
+    tile=DEFAULT_TILE,
+    overlap=DEFAULT_OVERLAP,
+):
+    """Orchestrate one first-pass upscale and write the finished PNG atomically.
+
+    Picks the backend, gets the raw 4x PIL image, calls _finish (one Lanczos
+    downscale to `target`, one clamped unsharp mask - both skipped when the raw
+    image is already exactly `target`, see _usm_applies), and saves the PNG to
+    out_path atomically (write tmp, then os.replace). Returns a full audit dict.
+
+    The audit records both `usm` (the CONFIGURED recipe, always present) and
+    `usm_applied` (whether that recipe actually ran on this image).
+
+    A source in another colour space is converted to sRGB first, through a temp
+    PNG next to out_path that every backend then reads (audit["color"]).
+
+    The audit dict deliberately omits a wall-clock timestamp - the caller
+    stamps time (see ts_note). time.time() is used only for durations.
+    """
+    t0 = time.time()
+    src_sha256 = _sha256(src_path)
+
+    with Image.open(src_path) as _orig:
+        # Read BEFORE any conversion: the audit describes the source file.
+        source_mode = _orig.mode
+        source_has_alpha = _has_alpha(_orig)
+    srgb_tmp = out_path + ".srgb.png"
+    work_src, color = _color().srgb_file(src_path, srgb_tmp)
+    try:
+        raw, meta = _raw_upscale(work_src, out_path, backend, model_path,
+                                 target, tile, overlap, t0)
+    finally:
+        if work_src == srgb_tmp:
+            os.remove(srgb_tmp)
 
     usm_applied = _usm_applies(raw.size, target)
     finished = _finish(raw, target=target, usm=usm)
@@ -680,6 +709,7 @@ def first_pass(
         "overlap": overlap,
         "seconds": round(time.time() - t0, 3),
         "ts_note": "caller stamps time",
+        "color": color,
     }
     if meta["backend"] == "spandrel":
         audit["model_sha256"] = meta["model_sha256"]
