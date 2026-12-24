@@ -1,7 +1,7 @@
 {
- "common_block_sha256": "ec64918ad86fdba35ccebaff7edc0fddc2e17f118cad03fd645cfc9995ab0786",
+ "common_block_sha256": "191dbc9ce4e82dff5a06d03d3e2303aaa0725f118c921096a8cad7b97bcf8e8c",
  "files": {
-  "FLEET-COMMON.md": "ec64918ad86fdba35ccebaff7edc0fddc2e17f118cad03fd645cfc9995ab0786",
+  "FLEET-COMMON.md": "191dbc9ce4e82dff5a06d03d3e2303aaa0725f118c921096a8cad7b97bcf8e8c",
   "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
   "NOTICE": "b10c8f01fd6343472b4fb17ef62f983624f15c7a133e752fd29f5c53895d16a2",
   "cli_display.json": "fcd92544574eb2e646c9eed62218e4852a570818a7e3de455151aa27c8c7d4d3",
@@ -10,7 +10,7 @@
   "fleet_claims.py": "d53bf724d075178cbeaa6056bf3b49f8ec68f5fa53317472a4b3efe64b2e79b9",
   "fleet_done.py": "a6714380c25eadc71a42125b2c8a39a783fbef07a5754c84804e34e84881bd23",
   "fleet_gitlock.py": "11f969ab866e93bf3dbbebca25e0c64040327301760b26a966d20af230adc805",
-  "fleet_headless.py": "fb11d56be2328af08f415157317630e8a7366407a2f9e4e6842437d2829aa206",
+  "fleet_headless.py": "8c4fba42cbecd1c9f5befc4286db141edfb35af5fe6d7bd9be4db881adf50516",
   "fleet_hook.sh": "18e4b3681aafef45dfc7521af18a54e821d6c368e683067efdedbc9b06c50f8a",
   "fleet_identity.py": "af1508880f1c6453890c9ec86df489df196debca0db64f126164d8578ceb7ad3",
   "fleet_identity_guard.yml": "a8660e387be2def80472c142330877ce83a5923a05058e2f04399b6697da677f",
@@ -27,5 +27,5 @@
   "tokens.css": "fba5e5c71dbe41eb9627925b8cba5c1443b738177af6c776bba4c1862dbe890f",
   "tokens.json": "1ac2fe47166112385afa477f95538461dacb3d9acd4545205e13f3eee20e9e1f"
  },
- "version": 40
+ "version": 42
 }

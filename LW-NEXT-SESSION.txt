@@ -1,9 +1,9 @@
 NEXT SESSION
 ------------
 SESSION: 109
+KIT: v42 (ops/fleet_kit/MANIFEST.json)
 ANSWERS OWED: 0
 WAITING: 821 needauth files on disk (first 39, clean 1, final 781, last 0)
-KIT: v40 (ops/fleet_kit/MANIFEST.json)
 Task: the detail-repair pilot is rendered; follow the remaining steps in NEXT.md of LW scratch detail-repair (pack, two blind reviewers, decide). Put the three OPEN QUESTIONS below to the operator if he is present.
 Context: repo lives on the E: drive; its C: spelling is a junction to <repo> (LEDGER
   282/283/287); LW-Cutover-E stays DISABLED until the junction is retired. Re-probe live

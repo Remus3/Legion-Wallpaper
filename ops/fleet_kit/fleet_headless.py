@@ -434,6 +434,18 @@ version): fleet_identity name-before-address order and nested tags (AL FIX
 "receipt" (the full result event, since v10) and the usage line's
 "session_id" (v33): the structured result LW asked for.
 
+v41 (daily kit train; cumulative over v40; no change in this file but the
+version): FLEET-COMMON wording only - items 3 and 12 state one overrun
+sequence (report at 1.5x, find out why at 2x, kill at 3x), item 3 says what a
+status answer holds, item 13 drops a clause item 3 already covers.
+
+v42 (daily kit train; cumulative over v41; no change in this file but the
+version): FLEET-COMMON wording only, ruling 2026-12-24-kit-v42-block-edits -
+item 1 routine reversible decisions are made directly, items 3 and 12 at 3x a
+run shown to be moving gets a new ETA, item 12 an interactive main session
+sets one timed check, item 16 c named test files need no gate, the source line
+names MAIN's drift check.
+
 Pure stdlib. No machine path, account id or repo name appears in this file.
 """
 
@@ -453,7 +465,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-KIT_VERSION = 40
+KIT_VERSION = 42
 KIT_PATCH = 0
 TMPDIR_ENV = "CLAUDE_CODE_TMPDIR"  # v22: headless child temp root (sidecar)
 SCRATCH_ENV = "FLEET_SCRATCH"  # v33 E-ROOT-KIT K2: a headless run's scratch dir (sidecar)

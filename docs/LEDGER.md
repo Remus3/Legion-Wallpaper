@@ -31,6 +31,16 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+444. DONE **2026-12-24 (FLEET-KIT v42 adopted, MAIN ORDER 2026-12-24-0113; commit in this entry's commit).**
+   Order verified against MAIN's committed outbox copy; the 25 bundle files + MANIFEST.json match both the order's hash
+   list and MAIN's KIT-COMMIT 31d45fa9. Vendored with tools/lw_kit_adopt.py from v40 (v41 was never delivered): 3 files
+   changed (FLEET-COMMON.md, MANIFEST.json, fleet_headless.py), conformance() == []. The rules block in CLAUDE.md is MAIN's
+   text again. That replaces LW's local edits of 2026-12-24 (heading, source paragraph, item 1; LEDGER 442), as the order's
+   section 3 rules; the dropped text is in 2401d96. The "Machine use" section below the block is unchanged and keeps the
+   operator's words on installs, apps, computer use and the GPU. KIT_VERSION pins 40 -> 42 in three tests and
+   lw_promise_probes.py; hand-off KIT line v42. No test pinned the old wording. No rotator or lane loop runs here, so
+   nothing was restarted. Suite counts are in the ANSWER to MAIN.
+
 443. DONE **2026-12-24 (SKILLS-UPGRADE: commands trimmed, driver tools named, ROADMAP and Gemini docs corrected; the commit of this entry).**
    Follows 442. Commands: retired `LW-Continue`, `ship-batch` and `test-first-autopilot`. No test, script, scheduled task or
    config starts them; they repeated the hand-off file's own instructions and `headless-upgrade` section 3. Two doc mentions

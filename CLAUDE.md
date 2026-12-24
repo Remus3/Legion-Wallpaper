@@ -5,7 +5,7 @@ Legion Wallpaper (LW, hand-off code LW) - a staged, self-auditing image restorat
 Read at session start: `LW-NEXT-SESSION.txt`. Read when the task needs it: the `## Now` section of `ROADMAP.md` (the file is large; grep for an item id), `docs/ARCHITECTURE.md`, `docs/OPERATIONS.md`. Decisions: `docs/adr/`. Ledger: `docs/LEDGER.md`. The reasoning, incidents and measurements behind every rule below are in `docs/claude-md-history.md` (verbatim pre-condense text) - read it before re-opening any rule.
 
 <!-- FLEET-COMMON BEGIN -->
-## FLEET COMMON - shared by every repo on this machine. LW carries local edits (below).
+## FLEET COMMON - identical in every repo on this machine. Do not edit here.
 
 ################################################################################
 #  SUB-AGENT FIRST. THE MAIN SESSION IS THE OPERATOR'S - KEEP IT CLEAR.        #
@@ -19,19 +19,17 @@ Read at session start: `LW-NEXT-SESSION.txt`. Read when the task needs it: the `
 #  progress file instead.                                                      #
 ################################################################################
 
-Source of truth: MAIN's fleet kit. A change normally lands as a new kit version
-announced by a MAIN note. The operator allowed local edits in this tree on
-2026-12-24; they are this paragraph, the heading and item 1, and MAIN was told. The
-block is byte-pinned: an edit must move the pin in ops/fleet_kit/ in the same commit.
-Adopting a kit replaces this block, so rules LW must keep go BELOW it.
+Source of truth: MAIN's fleet kit. A change lands ONLY as a new kit version
+announced by a MAIN note; this block is byte-pinned and MAIN's drift check reports
+any local edit. Tree-specific rules go BELOW this block, never inside it.
 
-1. ACT, DON'T ASK. Operator acceptance of recommendations is ~100 percent. A blocked
-   decision goes to a distinct adjudicator agent and its call is taken now and
-   recorded (decision, alternatives, why) in the commit or doc. Only physical acts,
-   passwords and OAuth grants wait for the operator, batched into one ask. Routine
-   work is never handed to the operator: the session itself downloads, installs,
-   configures, starts, restarts and cleans up, and uses any app, browser, screenshot,
-   computer-use tool or the GPU the task needs, inside the locks and protections here.
+1. ACT, DON'T ASK. Operator acceptance of recommendations is ~100 percent. Make
+   a routine, reversible decision yourself. One that is contested, hard to undo
+   or changes the scope goes to a distinct adjudicator agent, and its call is
+   taken now. Record every adjudicated call, and any direct call a later session
+   could question (decision, alternatives, why), in the commit or doc. Only
+   physical acts, passwords and OAuth grants wait for the operator, batched into
+   one ask; work that does not depend on them goes on.
 2. CHAT IS THE OPERATOR'S CONSOLE - QUIET. Results only: numbers, paths, verdicts,
    and anything the operator must act on. No narration, no plans, no recaps, no
    session reviews; the item-13 checklist is the one sanctioned task list.
@@ -43,9 +41,12 @@ Adopting a kit replaces this block, so rules LW must keep go BELOW it.
    tasks"). Do not hold the main turn open on long foreground work - its expanding
    activity row has to be opened and scrolled. No step lists or task-list dumps
    other than the item-13 session checklist. When the operator asks for status:
-   the remaining checklist (item 13 b), -retracted on one short line. Tool
-   descriptions carry an ETA `[~Ns]` (s under 120s, m under 120m, h beyond);
-   report an overrun at 1.5x, kill at 3x.
+   print the remaining checklist (item 13 b); a task that was dropped gets one
+   short line that says so. Tool descriptions carry an ETA `[~Ns]` (s under
+   120s, m under 120m, h beyond). Past the ETA: report the overrun at 1.5x,
+   find out why at 2x, and at 3x kill the run unless its progress file or output
+   shows it still moving; a moving run gets a new ETA and the limits count from
+   there. Spawn and gate timeouts still apply. Item 12 uses the same limits.
 4. COMMIT everything, batched and coherent. Push per this repo's own policy. Never
    commit in another repo's tree. No suggested-task chips: do it or file it.
 5. HAND-OFF: `<CODE>-NEXT-SESSION.txt` at the repo root is the only
@@ -108,16 +109,19 @@ Adopting a kit replaces this block, so rules LW must keep go BELOW it.
     A running row past 1.5x its ETA reads OVERRUN on the status line and agent
     panel (kit v29). Whoever supervises a long run polls in bounded slices to a
     deadline (2x the ETA) until the run exits and reads the outcome, because
-    rc 0 is not success; it never ends its turn waiting on one event. Before
-    any status answer it reads the progress files (`fleet_checklist.py
-    stale`); a row past 2x reads STALE and is acted on.
+    rc 0 is not success; it never ends its turn waiting on one event. The one
+    exception is an interactive main session: the harness re-invokes it when
+    its own background work ends, so it sets one timed check at 2x the ETA and
+    ends the turn (item 3). Before any status answer read the progress files
+    (`fleet_checklist.py stale`); a row past 2x reads STALE and is acted on:
+    read its output and find the cause, let it go on only if it is still making
+    progress, and at 3x apply item 3.
     The file lives in the MAIN checkout even when written from a linked
     worktree (resolved via the git common dir; `fleet_headless.write_progress`
     does it), and a worktree-isolated agent's only write outside its worktree
     is its own progress file there.
-13. SESSION CHECKLIST (operator order 2026-10-05; it supersedes item 3's
-    no-checklist rule for this one purpose). Every session kind: interactive,
-    headless lane, loop tick, inbox responder. Why: it is read from a phone, the
+13. SESSION CHECKLIST (operator order 2026-10-05). Every session kind:
+    interactive, headless lane, loop tick, inbox responder. Why: it is read from a phone, the
     operator wants the tasks only, and wants to see what every headless fire
     is doing without reading logs. Kit helper: `fleet_checklist.py`.
     a. At session start, and every time a lane or loop fires, print
@@ -200,9 +204,10 @@ Adopting a kit replaces this block, so rules LW must keep go BELOW it.
        default 2, FIFO queue; the count re-read live; one suite per tree at
        a time; memory and CPU admission; `--exclusive` for a suite that
        needs the whole box; fails closed on timeout; refuses while another
-       live agent holds uncommitted edits in the tree). Every "waiting on
-       the suite gate" report names the trees holding the gate and the ones
-       next up, read from `fleet_suite_gate.py status`.
+       live agent holds uncommitted edits in the tree). A pytest run that
+       names its test files needs no gate. Every "waiting on the suite gate"
+       report names the trees holding the gate and the ones next up, read from
+       `fleet_suite_gate.py status`.
     d. Each tree's tests/conftest.py installs `fleet_test_guard.py`: a suite
        that changes live state (control files, inbox, outbox) fails, and
        declared runtime roots point at tmp_path.
