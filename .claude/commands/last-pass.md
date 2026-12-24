@@ -2,10 +2,10 @@
 description: Stage 4 last pass - fresh-eyes regression against ALL prior milestones (_firstinitial through _finalinitial), full gate-ladder re-run, and the format/dimension audit. No new editing beyond reverts. Use when images sit in 7.Last Scratch or the operator says "last pass".
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
+> **SUBAGENT-FIRST (standing protocol).**
 > 1. **Spec first:** a Plan/design subagent emits the regression plan (which milestones exist per slug, which comparisons run) BEFORE any verdicts; verify it vs ground truth (`tools/lw_pipeline.py status`, `ops/runtime/pipeline_state.json`, the actual milestone files on disk) - never scaffold on assumptions.
-> 2. **New session:** confirm intent + acceptance criteria with the operator (or the Gemini director), re-probe live pipeline state, THEN act.
-> 3. **Act via subagents:** per-image regression subagents on disjoint slugs (sole merger) + a read-only `verifier` subagent gate before any "done" claim.
+> 2. **Start:** re-probe the live pipeline state, then act on the request as given. Do not stop to confirm intent; state the assumption. Only image approval waits for the operator.
+> 3. **Workers:** for a large batch, split it into per-image regression sub-agents on disjoint slugs with one merger; a small batch needs none. A read-only `verifier` subagent gate before any "done" claim.
 > 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
 
 Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 2.8: fresh-eyes regression, no new editing beyond reverts), `docs/research/AUDIT_GATES.md` (gate ladder 5.1, milestone regression 5.4). This stage is an AUDIT with revert authority, not an editing stage - if something regressed, revert to the milestone that had it right; do not craft new fixes here.
@@ -16,9 +16,9 @@ Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 
    - If `tools/lw_pipeline.py` is missing or errors, STOP and report (single-writer rule).
 2. Read the tail (last ~20 lines) of `PIPELINE_LOG.md` at the project root - the slug's full transition history is the audit context.
 3. Targets: slugs in `images\7.Last Scratch\` (EDITING substate). Images in `images\6.Final Done\` enter via `... lw_pipeline.py start-stage <slug>` (dry-run first) which creates `_lastinitial`.
-4. Tooling readiness - INSTALL TARGETS from the `docs/RESTORATION_PLAN.md` install checklist, not assumptions; never fail mid-image:
-   - **Metrics venv** (pyiqa: MS-SSIM/LPIPS/DISTS + NR deltas). Missing -> OpenCV-only subset (sharpness/halo/banding/format) + mandatory operator eyeball pass; say exactly what to install.
-   - **Vision audit (optional):** Claude API key configured. Missing -> metrics-only regression; note that G3 runs at /end-review.
+4. Tooling readiness. If a tool is missing, install it by the `docs/RESTORATION_PLAN.md` checklist and go on; degrade only when the install fails:
+   - **Metrics venv** (pyiqa: MS-SSIM/LPIPS/DISTS + NR deltas). Unavailable -> OpenCV-only subset (sharpness/halo/banding/format), and look at the image at 1:1 before submitting it.
+   - **Vision audit (optional):** the session can open the images itself; the G3 rubric runs at /end-review.
 
 ### 1. Milestone inventory (per slug)
 

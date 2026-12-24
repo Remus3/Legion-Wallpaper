@@ -2,35 +2,34 @@
 description: Weekly light maintenance pass - WAKEUP/doc-overhead relocate-only trim, memory staleness scan, and session-start anomaly triage. Lighter than /sync-all-md (which it explicitly defers). Use on a weekly cadence or when the operator asks to "run weekly hygiene".
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
-> 1. **Spec first:** a Plan/design subagent (or the Gemini director) emits the spec/plan BEFORE any code; verify it vs ground truth (grep cited file:line, `ops/runtime/health.json` when it exists, git) - never scaffold on assumptions.
-> 2. **New session:** interview the Gemini director (or the operator if Gemini is down) for intent + acceptance criteria, re-probe live state, THEN build.
-> 3. **Act via subagents:** worktree-isolated build agents on disjoint files (sole merger) + a read-only `verifier` subagent gate before any merge or "done".
-> 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
+> **SUBAGENT-FIRST.** The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it (`CLAUDE.md` FLEET-COMMON banner).
+> - Act on the request as given. Do not stop to confirm intent: state the assumption and go on; a real fork goes to an adjudicator and its call is recorded (FLEET-COMMON item 1).
+> - Check the plan against ground truth (cited file:line, git, live state) before building on it.
+> - Split the work across more sub-agents only when it has independent parts on disjoint files. Each builder then works in its own worktree and one agent merges.
+> - Before a merge or a "done" claim on code, the read-only `verifier` agent re-checks it.
 
 The operator wants a LIGHT, recurring hygiene pass that keeps the hot docs and
 memory honest without the cost of a full doc reconcile. This is NOT /sync-all-md
 (that is a separate, heavier pass - see the DEFER list below). Run the sections
-in order, make only the relocate-only / low-risk edits autonomously, and FLAG
-every judgment call for the operator instead of guessing.
+in order, make only the relocate-only / low-risk edits autonomously, and settle
+each judgment call yourself, recording the call and the reason in the report.
 
 This pass is documentation + memory hygiene. It makes NO code changes, does NOT
 restart any LW service, and does NOT touch `data/`.
 
 **Args:**
-- _(none)_ -> run all sections, apply relocate-only doc trims, flag the rest, print report. Commit the doc trims when green.
+- _(none)_ -> run all sections, apply the edits, print report. Commit the doc trims when green.
 - `--dry-run` (or `preview`) -> report only, zero writes.
 
 ### 1. WAKEUP_NOTES trim (relocate-only)
 
 Keep the last 2-3 sessions at full fidelity in `WAKEUP_NOTES.md`; relocate older
 session blocks verbatim to `docs/history_notes.md`. Do NOT rewrite or summarize
-the relocated text (memory `feedback_no_history_rewrite`).
+the relocated text.
 
 GOTCHA: the wakeup prune splits sessions on the `---` separator. A /done that
 appended a session WITHOUT the separator makes `--check` silently under-count and
-WAKEUP grow unbounded - normalize separators first (memory
-`reference_wakeup_prune_separator_gotcha`).
+WAKEUP grow unbounded - normalize separators first.
 
 ### 2. Doc-overhead trim (relocate-only)
 
@@ -46,10 +45,11 @@ facts that reference removed or changed infra (e.g. a retired service or
 endpoint, an old machine/topology, a stale file:line). For each suspect:
 - HIGH confidence + low blast radius (names retired infra) -> update the file AND
   its `MEMORY.md` index line, ASCII-clean.
-- MEDIUM confidence, or a memory the operator relies on -> FLAG it, do not edit.
+- Anything else -> check it against the repo or the live machine, then update it or leave it
+  and say which. Copy the file to the scratch root before editing.
 
 Memory lives OUTSIDE the repo (no git) - these edits are not committed. Verify a
-claim live before editing (memory `feedback_verify_before_declare_broken`).
+claim live before editing.
 
 ### 4. Session-start anomaly triage
 
@@ -58,23 +58,19 @@ Classify each anomaly EXPECTED vs ACTIONABLE:
 - EXPECTED (known-normal anomalies for this machine's current setup) -> note it,
   no action.
 - ACTIONABLE (e.g. a Legion scheduled task `last_result != 0`) -> investigate
-  root cause; fix + test if in scope, else flag with a one-line recommendation.
+  root cause and fix + test it. A HALT file is an operator switch: leave it.
 
-Surface the list as "your call" - do not silently fix outward-facing state.
+List what was found and what was done.
 
 ### DEFER (do NOT do in this pass)
 
 - Full `/sync-all-md` doc reconcile (run it as its own pass when docs have drifted).
-- Product coverage % / VERSION / data-count prose recompute - a product-batch job
-  only (TBD - product not yet defined; the RC lesson: nested registry schemas
-  mis-parse on a flat count, so never recompute product prose in a hygiene pass).
 - `BACKLOG.md` edits (aspirational, read-on-demand).
 - Any git-history rewrite of dated artifacts (AUDIT_*/PHASE_*).
 
 ### Output
 
-Print a tight report: what was relocated/committed, what was flagged for the
-operator (memory suspects, actionable anomalies), and what was deferred. If doc
+Print a tight report: what was relocated or fixed and committed, each call made and
+why, and what was deferred. If doc
 trims were made and local checks are green, commit them (relocate-only, stage
-just the touched docs - never `git add -A`) and push. Leave all flagged judgment
-calls for the operator to pick.
+just the touched docs - never `git add -A`) and push.

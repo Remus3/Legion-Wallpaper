@@ -2,10 +2,10 @@
 description: Stage 3 final pass - masked anime-face/eye repair (ComfyUI headless with an illustration checkpoint; NEVER CodeFormer/GFPGAN on illustrations), debanding, and exact 2560x1440 conformance, gated by G1+G2 style checks. Use when images sit in 5.Final Scratch or the operator says "final pass".
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
+> **SUBAGENT-FIRST (standing protocol).**
 > 1. **Spec first:** a Plan/design subagent emits the per-image plan (detected faces/eyes, proposed repair masks, deband regions, resize op) BEFORE any pixel changes; verify it vs ground truth (`tools/lw_pipeline.py status`, `ops/runtime/pipeline_state.json`, actual detection crops) - never scaffold on assumptions.
-> 2. **New session:** confirm intent + acceptance criteria with the operator (or the Gemini director), re-probe live pipeline state, THEN act.
-> 3. **Act via subagents:** per-image worker subagents on disjoint slugs (sole merger) + a read-only `verifier` subagent gate before any "done" claim.
+> 2. **Start:** re-probe the live pipeline state, then act on the request as given. Do not stop to confirm intent; state the assumption. Only image approval waits for the operator.
+> 3. **Workers:** for a large batch, split it into per-image worker sub-agents on disjoint slugs with one merger; a small batch needs none. A read-only `verifier` subagent gate before any "done" claim.
 > 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
 
 Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 2.8), `docs/research/UPSCALE_TOOLCHAIN.md` (face-repair doctrine), `docs/research/CLEANING_INPAINT.md` (SD inpaint tier), `docs/research/AUDIT_GATES.md` (G1/G2 + 3.5 eye checks). Stage doctrine: polish only - eyes/irises/skin, banding/color, exact-dimension conformance. Diffusion inpainting CHANGES content, so this stage is always human-gated.
@@ -18,10 +18,10 @@ Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 
    - If `tools/lw_pipeline.py` is missing or errors, STOP and report (single-writer rule).
 2. Read the tail (last ~20 lines) of `PIPELINE_LOG.md` at the project root - prior REJECT notes on target slugs are the retry hints.
 3. Targets: slugs in `images\5.Final Scratch\` (EDITING substate). Images in `images\4.Cleaning Done\` enter via `... lw_pipeline.py start-stage <slug>` (dry-run first) which creates `_finalinitial`.
-4. Tooling readiness - each item is an INSTALL TARGET from the `docs/RESTORATION_PLAN.md` install checklist, not an assumption; report exact install steps when absent, never fail mid-image:
-   - **Face/eye detection:** anime-face-detector (mmdet/mmpose, 28 landmarks) in its venv, else the zero-dep fallback `lbpcascade_animeface` (OpenCV LBP cascade XML) with generous crops. Neither -> operator marks face regions by hand; log the install target.
-   - **ComfyUI headless:** portable cu128 build (e.g. juspky/ComfyUI-Windows-Portable-cu128) reachable via the HTTP `/prompt` API on localhost, with an illustration inpaint checkpoint (Illustrious/NoobAI family). Missing -> SKIP face/eye repair entirely (do the deband + conformance steps only) and report the install target - do NOT substitute a photo face restorer.
-   - **Metrics venv** (G1/G2 numbers) per RESTORATION_PLAN.md. Missing -> OpenCV-only checks + operator review flag.
+4. Tooling readiness. If a tool is missing, install it by the `docs/RESTORATION_PLAN.md` checklist and go on; degrade only when the install fails:
+   - **Face/eye detection:** anime-face-detector (mmdet/mmpose, 28 landmarks) in its venv, else the zero-dep fallback `lbpcascade_animeface` (OpenCV LBP cascade XML) with generous crops. Neither -> skip the face step for that slug and record it.
+   - **ComfyUI headless:** installed outside the repo (`comfy_dir()` in `tools/lw_comfy.py`), driven over its HTTP API. Face repair runs only when `face_repair.enabled` in `config/final_pass.json` is true; it ships false until ADR-014 is ratified. While it is off, or if ComfyUI fails, skip face/eye repair and do the deband and conformance steps. Never substitute a photo face restorer.
+   - **Metrics venv** (G1/G2 numbers) per RESTORATION_PLAN.md. Unavailable -> OpenCV-only checks + operator review flag.
 
 ### 1. Masked face/eye repair (per slug, human-gated)
 
@@ -42,7 +42,7 @@ Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 
 
 ### 4. G1 + G2 style gates
 
-- G1 FR drift vs `_finalinitial` at common scale: MS-SSIM/LPIPS within the flag bands, laplacian ratio sane, halo detector clean, banding delta <= 0.
+- G1 FR drift vs `_finalinitial` at common scale: MS-SSIM/LPIPS within the flag bands, laplacian ratio sane, halo detector clean, banding within the `tools/lw_g1_gate.py` thresholds.
 - G2 masked-edit identity: every masked repair already verified in-line (section 1.4); re-assert the composite (all-edits-combined outside-union-of-masks identity).
 - Log every metric to the manifest. Hard fail -> do not submit; loop or queue for the operator.
 

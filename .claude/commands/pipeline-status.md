@@ -2,7 +2,7 @@
 description: Pipeline status board - run lw_pipeline scan + status, show per-stage counts, the needs-attention list (anomalies, needauth queue, manual source-recovery queue), new-originals detection, tooling readiness, and the LW Monitor pointer. Read-only except the pipeline_state.json refresh. Use when the operator asks "status", "where are we", or "pipeline status".
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
+> **SUBAGENT-FIRST (standing protocol).**
 > 1. **Spec first:** status reporting is read-only, so the spec step collapses to grounding - every number in the board comes from a live probe (`tools/lw_pipeline.py scan`/`status`, `ops/runtime/pipeline_state.json`, directory listings), never from memory or a stale doc.
 > 2. **New session:** re-probe live state before summarizing; never carry counts forward from a prior session or another agent's report.
 > 3. **Act via subagents:** a single read-only probe subagent may gather the board in parallel slices; anything MUTATING that this board surfaces (anomaly fixes, intakes) is spun off to the owning stage command, not done inline here.
@@ -32,21 +32,21 @@ From `pipeline_state.json` counts: pending_intake, first_scratch, first_done, cl
 
 - List `images\0.Originals`: count eligible files vs ineligible (stability gate reasons per FM-07: partial extensions, size still changing, mtime < 10s). Eligible > 0 -> suggest `/intake`.
 
-### 4. Tooling readiness (install targets, not assumptions)
+### 4. Tooling readiness
 
-One line per tool with INSTALLED/MISSING - each MISSING line points at the `docs/RESTORATION_PLAN.md` install checklist entry (these paths are the plan's install targets):
+One line per tool with INSTALLED/MISSING. The owning stage command installs a missing one by the `docs/RESTORATION_PLAN.md` checklist when it runs:
 
 - `.venv-upscale` (torch cu128 + spandrel + IllustrationJaNai) - /first-pass primary
 - `%SystemDrive%\Tools\realesrgan\realesrgan-ncnn-vulkan.exe` - /first-pass fallback
 - `%SystemDrive%\Tools\lw-clean\venv` (ultralytics + easyocr + simple-lama-inpainting) - /cleaning-pass
-- `%SystemDrive%\Tools\iopaint\venv` (iopaint 1.6.0) - /cleaning-pass human QA
-- ComfyUI portable cu128 + illustration checkpoint - /final-pass
+- `%LOCALAPPDATA%\Python\pythoncore-3.11-64` with iopaint 1.6.0 - /cleaning-pass human QA
+- ComfyUI (`comfy_dir()` in `tools/lw_comfy.py`) + illustration checkpoint - /final-pass
 - metrics venv (pyiqa) - G1/G2 numbers everywhere
 - `gallery-dl`, `imagehash`, `API-Key-SauceNAO.txt` - /intake recovery tiers
 
 ### 5. Monitor pointer
 
-- LW Monitor serves the live board at `http://127.0.0.1:8901` (launch via the Desktop "LW Monitor" shortcut, which runs `pythonw.exe tools/lw_monitor.py --open`). If the port does not answer, say so and point at the shortcut - do not start daemons from this command unless the operator asks.
+- LW Monitor serves the live board at `http://127.0.0.1:8901` (launch via the Desktop "LW Monitor" shortcut, which runs `pythonw.exe tools/lw_monitor.py --open`). If the port does not answer, start it with that command and say so.
 
 ### 6. Log/state update + banner
 

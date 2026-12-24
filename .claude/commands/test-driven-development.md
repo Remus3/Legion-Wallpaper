@@ -1,211 +1,25 @@
 ---
 name: test-driven-development
-description: Drives development with tests. Use when implementing any logic, fixing any bug, or changing any behavior. Use when you need to prove that code works, when a bug report arrives, or when you're about to modify existing functionality.
+description: LW's test rules on top of the usual red-green-refactor cycle. Use when implementing logic, fixing a bug or changing behavior in this repo.
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
-> 1. **Spec first:** a Plan/design subagent (or the Gemini director) emits the spec/plan BEFORE any code; verify it vs ground truth (grep cited file:line, live `ops/runtime/health.json` + the product live-state endpoint (TBD - product not yet defined), git) - never scaffold on assumptions.
-> 2. **New session:** interview the Gemini director (or the operator if Gemini is down) for intent + acceptance criteria, re-probe live state, THEN build.
-> 3. **Act via subagents:** worktree-isolated build agents on disjoint files (sole merger) + a read-only `verifier` subagent gate before any merge or "done".
-> 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
+> **SUBAGENT-FIRST.** The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it (`CLAUDE.md` FLEET-COMMON banner).
+> - Act on the request as given. Do not stop to confirm intent: state the assumption and go on; a real fork goes to an adjudicator and its call is recorded (FLEET-COMMON item 1).
+> - Check the plan against ground truth (cited file:line, git, live state) before building on it.
+> - Split the work across more sub-agents only when it has independent parts on disjoint files. Each builder then works in its own worktree and one agent merges.
+> - Before a merge or a "done" claim on code, the read-only `verifier` agent re-checks it.
 
-# Test-Driven Development
+Write a failing test, make it pass with the smallest change, then clean up. For a bug, the first test reproduces the report (`/root-cause-fix` adds the sibling sweep and the data backfill). Documentation and pure configuration changes need no new test.
 
-## Overview
+What this repo adds:
 
-Write a failing test before writing the code that makes it pass. For bug fixes, reproduce the bug with a test before attempting a fix. Tests are proof - "seems right" is not done. A codebase with good tests is an AI agent's superpower; a codebase without tests is a liability.
+- **See it fail for the right reason.** A test that passes on its first run proves nothing. Mutate the code, or revert the fix, to prove that a guard binds; restore the file byte for byte and compare the sha256.
+- **Hermetic.** Tests use `tmp_path` and injected state. They never read `~/.claude`, the registry or the live `images/` tree, and `tests/conftest.py` fails a suite that changes live control files.
+- **Windows and Linux.** CI runs on Linux. Check `os.name` before any Windows-only call.
+- **Real code over mocks.** Stub only what is slow, external or nondeterministic: models, the network, the clock. A stubbed method reached through the class needs `@staticmethod`.
+- **Check the API first.** Grep every method and field a test uses before writing against it.
+- **Subprocesses** pass `creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)`.
+- **Names and assertions.** The test name states the behavior. Assert the result, not the calls that led to it.
+- **Heavy dependencies.** torch and open_clip are absent in CI, and cv2 exists only in its own CI lane. Import them lazily and stub them in tests.
 
-## When to Use
-
-- Implementing any new logic or behavior
-- Fixing any bug (the Prove-It Pattern)
-- Modifying existing functionality
-- Adding edge case handling
-- Any change that could break existing behavior
-
-**When NOT to use:** Pure configuration changes, documentation updates, or static content changes that have no behavioral impact.
-
-**Related:** For browser-based changes, combine TDD with runtime verification using Chrome DevTools MCP (applicable once the LW product has a browser-served surface - TBD).
-
-## The TDD Cycle
-
-```
-    RED                GREEN              REFACTOR
- Write a test     Write minimal code     Clean up the
- that fails  -->  to make it pass   -->  implementation  -->  (repeat)
-      |                  |                    |
-      v                  v                    v
-   Test FAILS        Test PASSES         Tests still PASS
-```
-
-### Step 1: RED - Write a Failing Test
-
-Write the test first. It must fail. A test that passes immediately proves nothing.
-
-```python
-# RED: This test fails because the function does not exist yet
-# (generic example - swap in real LW domain functions once the product is defined)
-def test_compute_score_returns_positive_for_valid_entry():
-    result = compute_score(entry_id=42, profile="default", level=3)
-    assert result > 0
-    assert isinstance(result, float)
-```
-
-### Step 2: GREEN - Make It Pass
-
-Write the minimum code to make the test pass. Don't over-engineer.
-
-### Step 3: REFACTOR - Clean Up
-
-With tests green, improve the code without changing behavior. Run tests after every refactor step.
-
-## The Prove-It Pattern (Bug Fixes)
-
-When a bug is reported, **do not start by trying to fix it.** Start by writing a test that reproduces it.
-
-```
-Bug report arrives
-       |
-       v
-  Write a test that demonstrates the bug
-       |
-       v
-  Test FAILS (confirming the bug exists)
-       |
-       v
-  Implement the fix
-       |
-       v
-  Test PASSES (proving the fix works)
-       |
-       v
-  Run full test suite (no regressions)
-```
-
-## The Test Pyramid
-
-```
-          /\
-         /  \         E2E Tests (~5%)
-        /    \        Full user flows, real environment
-       /------\
-      /        \      Integration Tests (~15%)
-     /          \     Component interactions, API boundaries
-    /------------\
-   /              \   Unit Tests (~80%)
-  /                \  Pure logic, isolated, milliseconds each
- /------------------\
-```
-
-| Size | Constraints | Speed | Example |
-|------|------------|-------|---------|
-| **Small** | Single process, no I/O, no network | Milliseconds | Pure function tests, data transforms |
-| **Medium** | Localhost only, no external services | Seconds | API tests with test DB |
-| **Large** | External services allowed | Minutes | E2E, performance benchmarks |
-
-## Writing Good Tests
-
-### Test State, Not Interactions
-
-Assert on the *outcome*, not on which methods were called internally.
-
-```python
-# Good: Tests what the function does (state-based)
-def test_ranking_orders_by_score_descending():
-    items = rank_items(["alpha", "beta", "gamma"], profile="default")
-    assert items[0].score >= items[1].score >= items[2].score
-
-# Bad: Tests how the function works internally
-def test_ranking_calls_compute_score():
-    with patch("engine.compute_score") as mock:
-        rank_items(["alpha"], profile="default")
-    mock.assert_called_once()  # breaks on refactor even if behavior is unchanged
-```
-
-### DAMP Over DRY in Tests
-
-Tests should read like specifications. Duplication is acceptable when it makes each test independently understandable.
-
-### Prefer Real Implementations Over Mocks
-
-```
-Preference order (most to least preferred):
-1. Real implementation  -> Highest confidence, catches real bugs
-2. Fake                 -> In-memory version of a dependency
-3. Stub                 -> Returns canned data, no behavior
-4. Mock (interaction)   -> Use sparingly, only at external boundaries
-```
-
-Mock only when the real implementation is too slow, non-deterministic, or has side effects you can't control (external APIs, email, payment systems).
-
-### Arrange-Act-Assert
-
-```python
-def test_render_context_includes_profile_name():
-    # Arrange
-    state = build_state(profile="default", level=3)
-
-    # Act
-    context = build_render_context(state)
-
-    # Assert
-    assert "default" in context
-```
-
-### One Assertion Per Concept
-
-```python
-# Good
-def test_rejects_empty_profile_name(): ...
-def test_rejects_invalid_profile_name(): ...
-def test_accepts_known_profile(): ...
-
-# Bad: everything in one test
-def test_validates_profile():  # unclear what fails when it fails
-    ...
-```
-
-### Name Tests Descriptively
-
-```python
-# Good: reads like a specification
-class TestCoreEngine:
-    def test_returns_zero_score_for_entry_with_no_stats(): ...
-    def test_raises_on_unknown_profile(): ...
-    def test_is_idempotent_for_same_inputs(): ...
-
-# Bad
-def test_works(): ...
-def test_handles_errors(): ...
-```
-
-## Test Anti-Patterns to Avoid
-
-| Anti-Pattern | Problem | Fix |
-|---|---|---|
-| Testing implementation details | Tests break when refactoring | Test inputs and outputs |
-| Flaky tests (timing, order-dependent) | Erode trust | Use deterministic assertions, isolate state |
-| Mocking everything | Tests pass but production breaks | Prefer real implementations |
-| No test isolation | Tests pass individually but fail together | Each test sets up/tears down its own state |
-| Snapshot abuse | Large snapshots nobody reviews | Use sparingly, review every change |
-
-## Red Flags
-
-- Writing code without any corresponding tests
-- Tests that pass on the first run (may not test what you think)
-- Bug fixes without reproduction tests
-- Skipping tests to make the suite pass
-- Running the same test command twice in a row without any code change in between
-
-## Verification Checklist
-
-After completing any implementation:
-
-- [ ] Every new behavior has a corresponding test
-- [ ] All tests pass: `python -m pytest tests/ -v`
-- [ ] Bug fixes include a reproduction test that failed before the fix
-- [ ] Test names describe the behavior being verified
-- [ ] No tests were skipped or disabled
-- [ ] Coverage hasn't decreased (if tracked)
-
-**Note:** Run each test command after a change that could affect the result. After a clean run, don't repeat the same command unless the code has changed since.
+Run the tests for the module you changed; the tier in `CLAUDE.md` "Verification tiers" says when a whole suite is due, and it runs through `python ops/fleet_kit/fleet_suite_gate.py run --owner <id> -- python tools/lw_suite.py -q`. Do not repeat a run with no change in between.

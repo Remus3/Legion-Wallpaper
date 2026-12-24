@@ -2,11 +2,11 @@
 description: Root-cause-first TDD loop for any bug or data fix. Forces a failing reproduction test BEFORE touching production code, a deliberate grep for every sibling case sharing the same root cause, then the minimal fix, then an explicit corrupted-data backfill check. Use whenever a bug is reported or a data/pollution/scorer fix is needed - it converts a too-narrow first attempt into a provably-complete one.
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
-> 1. **Spec first:** a Plan/design subagent (or the Gemini director) emits the spec/plan BEFORE any code; verify it vs ground truth (grep cited file:line, live `ops/runtime/health.json` + the product live-state endpoint (TBD - product not yet defined), git) - never scaffold on assumptions.
-> 2. **New session:** interview the Gemini director (or the operator if Gemini is down) for intent + acceptance criteria, re-probe live state, THEN build.
-> 3. **Act via subagents:** worktree-isolated build agents on disjoint files (sole merger) + a read-only `verifier` subagent gate before any merge or "done".
-> 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
+> **SUBAGENT-FIRST.** The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it (`CLAUDE.md` FLEET-COMMON banner).
+> - Act on the request as given. Do not stop to confirm intent: state the assumption and go on; a real fork goes to an adjudicator and its call is recorded (FLEET-COMMON item 1).
+> - Check the plan against ground truth (cited file:line, git, live state) before building on it.
+> - Split the work across more sub-agents only when it has independent parts on disjoint files. Each builder then works in its own worktree and one agent merges.
+> - Before a merge or a "done" claim on code, the read-only `verifier` agent re-checks it.
 
 The recurring failure mode here is the too-narrow first fix: a wrong or single-case hypothesis that ships, then needs a second comprehensive pass (prior projects hit this repeatedly - a pollution fix that missed sibling entities and duplicate data paths and forced a cleanup pass, and a race guard that shipped prevention but left corrupted rows behind for two backfill rounds). This loop prevents that. Run the steps in order; do not skip step 1 or step 2.
 
@@ -29,7 +29,7 @@ Before writing any fix, find ALL entities that share the root cause - this is wh
 
 - Write the least code that turns every red test (the reproduction + all sibling cases) green.
 - Prefer fixing at the single chokepoint (the load-time / single-source layer) over patching each consumer - correcting the data once at load time lets every downstream consumer see the fix uniformly, rather than per-consumer patches.
-- Re-run the full relevant suite fresh and confirm zero regressions. Verify counts against ground truth (see CLAUDE.md Verification Discipline) - never trust a stale or subagent-reported green.
+- Re-run the full relevant suite fresh and confirm zero regressions. Verify counts against ground truth (see CLAUDE.md "Verification tiers") - never trust a stale or subagent-reported green.
 
 ### 4. Backfill already-corrupted state (do NOT stop at prevention)
 

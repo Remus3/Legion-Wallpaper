@@ -2,10 +2,10 @@
 description: Stage 2 cleaning pass - watermark/artifact removal via the detect -> gate -> mask -> LaMa inpaint -> verify loop with a hard outside-mask identity assertion; gate rejects fall back to the human QA queue (IOPaint web UI). NEVER inpaint without a mask. Use when images sit in 3.Cleaning Scratch or the operator says "cleaning pass".
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
+> **SUBAGENT-FIRST (standing protocol).**
 > 1. **Spec first:** a Plan/design subagent emits the per-image plan (detections found, proposed masks, inpaint engine) BEFORE any pixel changes; verify it vs ground truth (`tools/lw_pipeline.py status`, `ops/runtime/pipeline_state.json`, the actual detection overlays) - never scaffold on assumptions.
-> 2. **New session:** confirm intent + acceptance criteria with the operator (or the Gemini director), re-probe live pipeline state, THEN act.
-> 3. **Act via subagents:** per-image worker subagents on disjoint slugs (sole merger) + a read-only `verifier` subagent gate before any "done" claim.
+> 2. **Start:** re-probe the live pipeline state, then act on the request as given. Do not stop to confirm intent; state the assumption. Only image approval waits for the operator.
+> 3. **Workers:** for a large batch, split it into per-image worker sub-agents on disjoint slugs with one merger; a small batch needs none. A read-only `verifier` subagent gate before any "done" claim.
 > 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
 
 Contract references: `docs/research/CLEANING_INPAINT.md` (stack + install), `docs/research/AUDIT_GATES.md` (G2 gate, 1.3 + 3.4), `docs/research/PIPELINE_STATE_MACHINE.md` (T2/T3/T4). Stage doctrine: SCALPEL, not sledgehammer - masked inpainting only, no full-image regeneration, ever. **NEVER inpaint without a mask.**
@@ -16,10 +16,10 @@ Contract references: `docs/research/CLEANING_INPAINT.md` (stack + install), `doc
    - If `tools/lw_pipeline.py` is missing or errors, STOP and report (single-writer rule).
 2. Read the tail (last ~20 lines) of `PIPELINE_LOG.md` at the project root - prior REJECT notes on target slugs are the retry hints.
 3. Targets: slugs in `images\3.Cleaning Scratch\` (EDITING substate). Images still in `images\2.First Pass Done\` enter via `... lw_pipeline.py start-stage <slug>` (dry-run first) which creates `_cleaninitial`.
-4. Tooling readiness - each item is an INSTALL TARGET from the `docs/RESTORATION_PLAN.md` install checklist, not an assumption; report exact install steps when absent, never fail mid-image:
+4. Tooling readiness. If a tool is missing, install it by the `docs/RESTORATION_PLAN.md` checklist and go on (IOPaint only at the pinned version below); degrade only when the install fails:
    - **Detection + inpaint venv:** `%SystemDrive%\Tools\lw-clean\venv` (torch cu128 + ultralytics + easyocr + simple-lama-inpainting + opencv-python). Missing -> detection degrades to the cheap high-pass corner/edge pre-filter + operator eyeballing; inpainting is unavailable -> queue images for the human QA route instead.
    - **Watermark detector weights:** anti-watermark YOLO weights (e.g. joycaption-watermark-detection yolo11x) downloaded per RESTORATION_PLAN.md. Missing -> OCR-only detection (EasyOCR) + template sweep.
-   - **Human QA fallback:** IOPaint 1.6.0 under `%LOCALAPPDATA%\Python\pythoncore-3.11-64\python.exe` (verified live 2026-08-22). The old `%SystemDrive%\Tools\iopaint\venv` path was NEVER created - LEDGER 30 recorded that in 2026-07-16 and the string outlived the correction; do not restore it. Missing -> note the install target; rejects queue as manifest notes until it exists.
+   - **Human QA fallback:** IOPaint 1.6.0 under `%LOCALAPPDATA%\Python\pythoncore-3.11-64\python.exe` (verified live 2026-08-22). Unavailable -> rejects queue as manifest notes until it is back.
    - **IOPaint upstream risk (LW-IOPAINT-RISK, MAIN W44 2026-10-31):** IOPaint is archived upstream (MAIN-reported: no fixes since 2025-04; PyPI's newest release is still 1.6.0, read 2026-10-31). PINNED: `iopaint==1.6.0` on that py3.11 install (torch 2.11.0+cu128), read back with `pip show iopaint` 2026-10-31. Never `pip install -U iopaint`; a reinstall is `python -m pip install iopaint==1.6.0`. FALLBACK when IOPaint will not start or breaks on a dependency: run the same LaMa model headless from the lw-clean venv with an operator-supplied box - `lw_clean_iopaint.py <slug> --region x0,y0,x1,y1` (repeat per mark; same masked LaMa, same outside-mask identity check) - and if that venv is down too, the reject stays queued as a manifest note (never an unmasked inpaint).
    - **QA slider (LW-QA-SLIDER):** `python tools/lw_qa_slider.py [--slug <slug>]` writes `ops/runtime/review/qa_slider.html` - one NEEDAUTH item, `_<stage>initial` (N-1) against `_<stage>needauth` (N) in one box with a drag divider, newest gate audit beside it; `--list` prints the queue. Read-only.
 

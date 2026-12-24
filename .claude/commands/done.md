@@ -2,19 +2,19 @@
 description: End-of-session ritual - auto-commit any pending changes, push, do the /wrap checks, then signal "ready for /clear" so the next session starts fresh without context bloat. Use when work is wrapped and you want a clean exit.
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
-> 1. **Spec first:** a Plan/design subagent (or the Gemini director) emits the spec/plan BEFORE any code; verify it vs ground truth (grep cited file:line, `ops/runtime/health.json` when it exists, git) - never scaffold on assumptions.
-> 2. **New session:** interview the Gemini director (or the operator if Gemini is down) for intent + acceptance criteria, re-probe live state, THEN build.
-> 3. **Act via subagents:** worktree-isolated build agents on disjoint files (sole merger) + a read-only `verifier` subagent gate before any merge or "done".
-> 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
+> **SUBAGENT-FIRST.** The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it (`CLAUDE.md` FLEET-COMMON banner).
+> - Act on the request as given. Do not stop to confirm intent: state the assumption and go on; a real fork goes to an adjudicator and its call is recorded (FLEET-COMMON item 1).
+> - Check the plan against ground truth (cited file:line, git, live state) before building on it.
+> - Split the work across more sub-agents only when it has independent parts on disjoint files. Each builder then works in its own worktree and one agent merges.
+> - Before a merge or a "done" claim on code, the read-only `verifier` agent re-checks it.
 
-The user wants to end the session cleanly so the next one starts with a fresh context window. This is /wrap, but with auto-commit instead of "stop and ask". Run all sections in order, quietly.
+End the session cleanly so the next one starts with a fresh context window. Run all sections in order, quietly.
 
 **Chat output (FLEET-COMMON item 5, MAIN FLEET-KIT v3, 2026-10-03):** /done prints ONE line and nothing else: `Done ritual complete, safe to clear` - or, if a step failed, the single failure that stopped it. No banner, no review, no recap, and NEVER the hand-off or a next-session prompt. Everything the old banner carried goes into the hand-off file and the commit.
 
 **Session checklist (FLEET-COMMON item 13, MAIN FLEET-KIT v7, 2026-10-05):** /done is run UNPROMPTED once no checklist task remains - the session does not wait for the operator to type it. Pre-flight line: every checklist task done or carried into the hand-off (an open task goes into the hand-off's `CHECKLIST:` section as `  - <ID>: <task>`, which the next session's SessionStart hook `tools/lw_checklist.py session-start` prints). The hand-off gets the `SESSION: <n+1>` line from `tools/lw_next_session.py --write` (section 6), which stamps it - never count by hand.
 
-**The order of this document is load-bearing (2026-09-07).** The gate that licenses the push is section 7, and it is the LAST act before the push. Everything authored - code, ROADMAP, LEDGER, WAKEUP_NOTES, the hand-off file - is committed BEFORE it. The old order ran the gate first and then authored the living-doc edits, so every session shipped doc edits no suite had ever graded. That was not a race; it was the written order. `tests/test_done_gate.py` pins this ordering, so a re-shuffle of these sections goes red instead of quiet.
+**The order of this document is load-bearing (2026-09-07).** The gate that licenses the push is section 7, and it is the LAST act before the push. Everything authored - code, ROADMAP, LEDGER, WAKEUP_NOTES, the hand-off file - is committed BEFORE it, so the suite grades what ships. `tests/test_done_gate.py` pins this ordering.
 
 ### 0. Pre-flight check gate - catch breakage early (NOT the binding gate)
 
@@ -26,24 +26,11 @@ This run is a PRE-FLIGHT: it exists so a broken suite is found before you spend 
 - Run the cheap local gate on the touched surface:
   - `python -m ruff check .` (must report ALL CHECKS PASSED)
   - `python -m py_compile <each touched .py>` (syntax - silent-crash guard per CLAUDE.md hard rule)
-  - Tier-1 test slice ONLY (MAIN REPO-REVIEW perf 2.2, 2026-10-09): the tests that cover the touched modules plus `python -m pytest tests/ -q --lf` (last-failed). NO full suite here: the ONE full run per committed tree is the section-7 binding gate (`done_gate.py bind`), and the hygiene guards (smart-quote / mojibake / U+2500) run inside that full suite and in CI's `check` job, so a separate hygiene run is gone. Measured 2026-10-08: the full suite is ~4.5k node ids / ~255 s serial, so running it twice per /done cost ~9 min of gate wall for no extra coverage.
-  - `python tools/drift_guard.py` - per-session drift guard (doc budgets / command-doc SUBAGENT-FIRST parity / memory-index integrity / counted claims / untracked authored docs / cited-SHA resolvability). Exit 0 = clean. Adopted 2026-07-26 from `DONE_RITUAL_OPTIMIZED.md` sec 3. After a version bump pass the OLD version as argv[1] to sweep stale anchors.
-- Ground truth, not memory (per CLAUDE.md Verification Discipline): run the gate FRESH this turn, read the pass/fail counts you observe now, and `ls` any test file you cite as added - never carry forward a prior or subagent-reported green. If the work came from parallel slices, the `verifier` subagent's CONFIRM is the gate, not the slice agent's claim.
+  - Tier-1 test slice ONLY (MAIN REPO-REVIEW perf 2.2, 2026-10-09): the tests that cover the touched modules plus `python -m pytest tests/ -q --lf` (last-failed). NO full suite here: the ONE full run per committed tree is the section-7 binding gate (`done_gate.py bind`), and the hygiene guards (smart-quote / mojibake / U+2500) run inside that full suite and in CI's `check` job, so a separate hygiene run is gone.
+  - `python tools/drift_guard.py` - per-session drift guard (doc budgets / command-doc SUBAGENT-FIRST parity / memory-index integrity / counted claims / untracked authored docs / cited-SHA resolvability). Exit 0 = clean. After a version bump pass the OLD version as argv[1] to sweep stale anchors.
+- Ground truth, not memory (per CLAUDE.md "Verification tiers"): run the gate FRESH this turn, read the pass/fail counts you observe now, and `ls` any test file you cite as added - never carry forward a prior or subagent-reported green. If the work came from parallel slices, the `verifier` subagent's CONFIRM is the gate, not the slice agent's claim.
 - GREEN: proceed to commit (section 1).
 - RED: fix and re-run. If the failure is pre-existing and unrelated to this session's work, record it in the hand-off file and commit only the green-verified authored files - never commit over a regression you introduced.
-
-### 0b. External review package sync (TBD - product not yet defined)
-
-Process rule preserved as a placeholder. When Legion Wallpaper gains an external-facing review package or generated mirror (the RC analog was a Share/ package: deterministic source mirror + authored handoff docs), that package MUST stay in lock-step with the live source on every change that touches its subject - this is the durable update path. The rule set to reinstate at that point:
-
-- Detect from `git status -s` whether this session touched the package's subject; skip if not.
-- Re-mirror + verify with the package's sync tool (ground truth, not memory); the sync tool owns the mechanical version/anchor literals - never hand-edit them; run its `--check` mode (the exact guard CI runs) until it reports in-sync.
-- Keep the authored docs' SEMANTIC half fresh too - update prose the change made stale, add sections for genuinely new subsystems, archive/fold one-off effort docs to their done-state (completed work is named as done, not deleted and not left describing a future).
-- Keep authored docs CLEAN (external voice): no item numbers, session refs, operator names, or outside-project names.
-- On a version bump: prepend a dated release entry to the package CHANGELOG (newest-first) and credit upstream sources of truth in the entry and the commit body.
-- Stage the package with the rest of the authored files in section 1 - the package sync is part of the SAME commit as the source change, never a trailing afterthought.
-
-Until such a package exists: skip this section.
 
 ### 1. Auto-commit any pending changes
 
@@ -52,8 +39,8 @@ Until such a package exists: skip this section.
 - `git -C "<repo>" status -s`
 - If output is empty: skip to section 2.
 - Otherwise:
-  - **Audit before staging**: refuse to auto-commit any path matching `*SECRET*`, `*HANDSHAKE*`, `*PIVOT*`, `*REPLY*`, `*TOKEN*`, `*KEY*`, `.env*`, `local_paths.json`, or anything that looks like credentials. If matched: stop and ask the operator before proceeding.
-  - **Frozen-file guard**: per `CLAUDE.md`, several files require explicit user approval before editing. If any modified path is in the frozen list, stop and ask - auto-commit is too dangerous here. Frozen list lives at the top of CLAUDE.md.
+  - **Audit before staging**: refuse to auto-commit any path matching `*SECRET*`, `*HANDSHAKE*`, `*PIVOT*`, `*REPLY*`, `*TOKEN*`, `*KEY*`, `.env*`, `local_paths.json`, or anything that looks like credentials. If matched: leave the file uncommitted, name it in the hand-off, and go on with the rest.
+  - **Frozen-file guard**: the frozen list in `CLAUDE.md` is empty today. If it names a modified path, commit that path only with its recorded adjudicated grant.
   - Stage only the changes you authored this session (`git add <specific files>`). Do NOT use `git add -A` - accidentally commits .env / runtime junk.
   - Draft a one-line commit message summarising the session's work (1-2 sentences, "why" over "what"). If multiple distinct themes: list them as bullets in the body.
   - Commit through the git lock (`fleet_gitlock.py run --owner <id> -- git commit -F <msgfile>`), with NO Claude co-author trailer - the `Co-Authored-By: Claude ... <noreply@anthropic.com>` line is banned repo-wide (CLAUDE.md hard rule, operator policy 2026-06-03). `.githooks/commit-msg` -> `precommit_gate.py --message-file` strips it if the harness appends one anyway; do not add it back.
@@ -66,13 +53,13 @@ Do NOT push here. The push is section 7, after everything else this session auth
 - List anything still running (background commands, agents, monitors).
 - Stop only a monitor or watcher THIS session armed for itself (useless after /clear). NEVER stop, kill or restart a running agent or task to wrap up (FLEET-COMMON banner): record it, with its progress file `ops/loop/control/progress/<task>.json`, as an open item in the hand-off instead.
 
-### 3. LW restart pending
+### 3. Servers this session changed
 
-- Check `<repo>/restart_trigger.txt` - if non-empty, the LW runtime may still be reloading. Confirm `ops/runtime/health.json` shows `alive=true` AND `last_reload_ok=true` before declaring done. (Skip if `ops/runtime/health.json` does not exist yet - no LW runtime is live until the product is defined.)
+- If this session changed `tools/lw_rundash.py`, `tools/lw_monitor.py` or `tools/lw_httpd.py` and that server is running, restart it and run `python tools/lw_served_probe.py`: it must read `current`.
 
 ### 4. WAKEUP_NOTES update
 
-- The next session will bootstrap from `<repo>/WAKEUP_NOTES.md` + `MEMORY.md` + git log. Make sure tomorrow-you can pick up cleanly.
+- This is session history. The next session starts from `LW-NEXT-SESSION.txt` (section 6), so every open item goes there.
 - Append a short entry (<=20 lines) describing this session's work: commits shipped, key decisions, what's next. Don't rewrite history; just append.
 - Note explicitly any blockers or things tomorrow-you should NOT redo (e.g. "fix X already shipped in <sha> - don't re-investigate").
 
@@ -93,10 +80,6 @@ Update the living docs based on what shipped this session. These are surgical ed
 **README.md**
 - Update only if something structural changed (new capability, new component, new agent). Light-touch: one bullet or badge line at most.
 - If nothing structural changed: skip entirely - don't update the README just to say you ran /done.
-
-**Product-doc changelogs (TBD - product not yet defined)**
-- When LW gains a core product doc with a version changelog (RC analog: a per-engine-version changelog doc), the rule is: changelog newest first, ONE line per version bump - never append to a prior version's line. On a version bump, prepend a new bullet; do NOT extend an existing version's bullet. Bump the short status header (version + test count) in the same edit.
-- `docs/ARCHITECTURE.md` keeps a short summary + structural bullets + a pointer to the product doc's changelog - do NOT paste the per-version narrative there. Appending to a prior version's line is what produced the unreadable single-line megastring this rule retired.
 
 Commit all touched docs with a message like `docs: sync living docs - <session-topic>`. If none needed editing, skip the commit.
 
@@ -167,7 +150,7 @@ NEVER print the block, or any next-session prompt, into chat. The file and its c
 
 ### 7. Binding gate - grade the tree that ships, then push
 
-The gate that licenses the push, and the only one. Section 0 ran before the session's doc edits existed, so what it graded is not what ships; until 2026-09-07 every /done pushed ROADMAP + LEDGER + WAKEUP + hand-off edits that no suite had ever seen. Deterministic, not a race - LW has no `pre-push` hook, so there is nothing here to race.
+The gate that licenses the push, and the only one. Section 0 ran before the session's doc edits existed, so what it graded is not what ships.
 
 **Nothing may be authored between this gate and the push.** Edit a file after binding and the receipt is void: commit the edit and bind again.
 
@@ -179,7 +162,7 @@ python tools/done_gate.py bind
 ```
 
   It refuses (exit 2) a dirty tree, or a tree that moved while the checks ran, and exits 1 when a check goes red. Only on exit 0 does it write `ops/runtime/done_gate.json` recording the graded sha. The checks are the section-0 set run against the committed tree: `ruff check .`, `tools/lw_suite.py -q` (the whole suite as two passes: xdist `-n auto --dist loadfile -m "not serial"`, then `-n0 -m serial`; RRF-2.1), `tools/drift_guard.py`.
-- Push: `git -C "<repo>" log @{u}.. --oneline` to list what is going, then `python ops/fleet_kit/fleet_gitlock.py run --owner <id> -- git -C "<repo>" push origin <branch>`. No confirmation prompt - pushing is part of the exit ritual. Only ask the operator if the push fails (auth, conflict, hook).
+- Push: `git -C "<repo>" log @{u}.. --oneline` to list what is going, then `python ops/fleet_kit/fleet_gitlock.py run --owner <id> -- git -C "<repo>" push origin <branch>`. No confirmation prompt - pushing is part of the exit ritual. If the push fails on a conflict or a hook, fix the cause and push again. Only a sign-in the session cannot do goes to the operator, through `tools/lw_ops_tasks.py`.
 - Prove the pushed tree IS the graded tree:
 
 ```
@@ -198,11 +181,6 @@ python tools/done_gate.py verify-push
 - If CI goes RED on a real test/lint failure: the single failure line is `CI red: <job> - resolve before /clear`. The binding gate (section 7) should have caught it, so a red here usually means an env-only delta - investigate before declaring the session cleanly wrapped.
 - Do NOT block /clear on flaky-infra red, but do NOT silently ignore a genuine failure either.
 
-### 8. Live-state safety check (TBD - product not yet defined)
-
-- Process rule preserved as a placeholder: before declaring the session wrapped, probe the live product runtime state and warn the operator if running /clear right now would cut off operator-facing live functionality mid-use (the RC analog was a mid-game coaching check against the live state endpoint).
-- When LW has a live runtime with operator-facing state: probe it here and, if the operator is mid-use, warn that /clear will interrupt until the next session starts. Until then: skip.
-
 ### 8b. Session-size check (folded from /wrap)
 
 - Find the active session jsonl: `Get-ChildItem "%USERPROFILE%/.claude/projects/<repo-slug>/" -Filter "*.jsonl" | Sort-Object LastWriteTime -Descending | Select-Object -First 1 Name, @{N='MB';E={[math]::Round($_.Length/1MB,1)}}`
@@ -211,7 +189,7 @@ python tools/done_gate.py verify-push
 
 ### 9. Final line - nothing else
 
-Board render first (FLEET-COMMON item 18, MAIN FLEET-KIT v23, 2026-10-25 - LOCAL ONLY): once the hand-off is READ BACK and before the done marker, pipe the last printed checklist into the kit's board renderer. It writes status.json, state.json and board.html to `ops/loop/control/board/` in the main checkout; the operator views board.html locally. No claude.ai artifact, no Artifact or ArtifactData call, no board URL, no `pushed` / `account` step. A headless run prints `board not rendered: headless` and skips it. A failed render is a hand-off line, never a ritual failure.
+Board render (FLEET-COMMON item 18): only when the operator asked for the board, or `ops/status_board.json` holds `"opt_in": true`. Neither is the case by default, so skip it.
 
 ```
 python ops/fleet_kit/fleet_board.py render --final --session <n>
@@ -231,11 +209,11 @@ Then print exactly one line:
 Done ritual complete, safe to clear
 ```
 
-If a step failed (commit blocked, gate refused, push failed, CI red on a real failure, live-state risk), print instead ONE line naming the failure that stopped it, and record the detail in the hand-off file. Never print a banner, a session review, the hand-off, or a next-session prompt.
+If a step failed (commit blocked, gate refused, push failed, CI red on a real failure), print instead ONE line naming the failure that stopped it, and record the detail in the hand-off file. Never print a banner, a session review, the hand-off, or a next-session prompt.
 
 ### Safety rails
 
 - NEVER force-push, NEVER use `--amend`, NEVER skip hooks (`--no-verify`).
 - NEVER auto-commit secrets, frozen files, or runtime junk.
 - NEVER run `/clear` from inside the skill - it's a Claude Code built-in handled by the harness, not the model. Just print the final line and let the operator type it.
-- If git push needs auth (gh CLI prompt, etc.): stop and ask. Don't keep retrying.
+- If git push needs a sign-in: register the ask with `tools/lw_ops_tasks.py`, record it in the hand-off and finish. Don't keep retrying.

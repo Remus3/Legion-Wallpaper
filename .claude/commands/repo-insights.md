@@ -2,11 +2,11 @@
 description: Generate a grounded, on-command repo insights report for Legion Wallpaper - the actualized variant of /insights that reads git + LEDGER + ORCHESTRATION_PLAN + ROADMAP (never transcript inference, so it cannot re-pitch already-shipped work). Use when the operator asks for "repo insights", a "Legion work report", or a periodic activity report.
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
-> 1. **Spec first:** a Plan/design subagent (or the Gemini director) emits the spec/plan BEFORE any code; verify it vs ground truth (grep cited file:line, `ops/runtime/health.json` when it exists, git) - never scaffold on assumptions.
-> 2. **New session:** interview the Gemini director (or the operator if Gemini is down) for intent + acceptance criteria, re-probe live state, THEN build.
-> 3. **Act via subagents:** worktree-isolated build agents on disjoint files (sole merger) + a read-only `verifier` subagent gate before any merge or "done".
-> 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
+> **SUBAGENT-FIRST.** The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it (`CLAUDE.md` FLEET-COMMON banner).
+> - Act on the request as given. Do not stop to confirm intent: state the assumption and go on; a real fork goes to an adjudicator and its call is recorded (FLEET-COMMON item 1).
+> - Check the plan against ground truth (cited file:line, git, live state) before building on it.
+> - Split the work across more sub-agents only when it has independent parts on disjoint files. Each builder then works in its own worktree and one agent merges.
+> - Before a merge or a "done" claim on code, the read-only `verifier` agent re-checks it.
 
 The operator wants a personalized, GROUNDED insights report for the work done on
 Legion - structured like the Claude Code /insights HTML report, but every figure
@@ -37,19 +37,16 @@ any product VERSION, does NOT restart any LW service, and does NOT touch `data/`
    - `docs/ORCHESTRATION_PLAN.md` (DONE/CLOSED/OPEN status + the EXCLUDED gated work
      that becomes the real "On the Horizon" - not invented suggestions)
    - `ROADMAP.md` (open-item fallback for the horizon)
-   - the authoritative product VERSION + data-freshness facts (TBD - product not
-     yet defined; wire these in when the LW engine exists)
 
 3. Report the output path to the operator as a `file://` link they can open in Chrome.
    Quote the printed `window:` summary line (commit count + ledger-item count) so the
-   operator sees the scope at a glance. Do NOT screenshot it (R3 - it is a text-grounded
-   artifact, not a rendered-pixel check).
+   operator sees the scope at a glance. Open it in a browser and look at it if the layout
+   changed since the last report.
 
 4. OPTIONAL enrichment (only if the operator asks for narrative): read the sidecar
    `.json` facts and add a short grounded synthesis paragraph in chat - but never
    invent a suggestion the facts do not support, and never claim work is needed that
-   the LEDGER/ORCHESTRATION_PLAN already shows DONE (verify-premise-before-acting,
-   `feedback_audit_proposals_are_intent`).
+   the LEDGER/ORCHESTRATION_PLAN already shows DONE (check the premise first).
 
 ## Molding the look later
 

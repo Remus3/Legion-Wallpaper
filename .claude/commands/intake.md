@@ -2,10 +2,10 @@
 description: Stage 0 intake - scan images/0.Originals for new files (stability gate), run lw_pipeline intake per image (dry-run first, then execute), kick off the source-recovery waterfall (Tier 0 local pHash, Tier 1 DeviantArt token decode + gallery-dl, Tier 2 SauceNAO, else manual queue), and record provenance in each image manifest. Use when new wallpaper sources have been dropped and the operator says "intake" or "start intake".
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
+> **SUBAGENT-FIRST (standing protocol).**
 > 1. **Spec first:** a Plan/design subagent emits the batch plan (which files, which slugs, which recovery tier per file) BEFORE any mutation; verify it vs ground truth (`tools/lw_pipeline.py status`, `ops/runtime/pipeline_state.json`, a directory listing of `images\0.Originals`) - never scaffold on assumptions.
-> 2. **New session:** confirm intent + acceptance criteria with the operator (or the Gemini director), re-probe live pipeline state, THEN act.
-> 3. **Act via subagents:** per-image or per-tier worker subagents on disjoint slugs (sole merger) + a read-only `verifier` subagent gate before any "done" claim.
+> 2. **Start:** re-probe the live pipeline state, then act on the request as given. Do not stop to confirm intent; state the assumption. Only image approval waits for the operator.
+> 3. **Workers:** for a large batch, per-image or per-tier worker subagents on disjoint slugs with one merger; a small batch needs none. A read-only `verifier` subagent gate before any "done" claim.
 > 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
 
 Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (T1 INTAKE, slugging 2.5, eligibility gate FM-07), `docs/research/SOURCE_RECOVERY.md` (recovery tiers). All mutations go through `tools/lw_pipeline.py` (single-writer rule) - this command NEVER renames, copies, or deletes pipeline files by hand.
@@ -16,10 +16,10 @@ Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (T1 INTAKE, slugg
    - If `tools/lw_pipeline.py` is missing or errors, STOP and report - the CLI is the only sanctioned writer.
 2. Read the tail (last ~20 lines) of `PIPELINE_LOG.md` at the project root for recent transitions, failures, and half-done intakes. Missing log = fresh pipeline; note it and continue.
 3. Run `... lw_pipeline.py scan` and check `ops/runtime/pipeline_state.json` for anomalies (STALE_LOCK, half-done T1 recovery states). Resolve or report anomalies BEFORE new intakes.
-4. Tooling readiness (report, never fail mid-image). Each item below is an INSTALL TARGET from the `docs/RESTORATION_PLAN.md` install checklist, not an assumption - if absent, say exactly what to install and degrade to the next tier:
-   - `imagehash` importable on Python 3.14 (Tier 0 pHash). Missing -> skip Tier 0, note it.
-   - `gallery-dl --version` succeeds (Tier 1 fetch). Missing -> Tier 1 resolves URLs only, no fetch.
-   - `API-Key-SauceNAO.txt` present at project root (Tier 2). Missing -> Tier 2 disabled, queue manual.
+4. Tooling readiness. If a tool below is missing, install it now by the `docs/RESTORATION_PLAN.md` checklist and go on; degrade to the next tier only when the install fails:
+   - `imagehash` importable on Python 3.14 (Tier 0 pHash). Without it -> skip Tier 0, note it.
+   - `gallery-dl --version` succeeds (Tier 1 fetch). Without it -> Tier 1 resolves URLs only, no fetch.
+   - `API-Key-SauceNAO.txt` present at project root (Tier 2). A key is the operator's to supply: without it -> Tier 2 disabled, use the manual queue.
 
 ### 1. Scan 0.Originals with the stability gate (FM-07)
 
@@ -41,10 +41,10 @@ Per image, in order:
 
 Goal: find the best full-resolution original BEFORE first-pass upscaling. Work the tiers cheapest-first; stop at the first confident hit; record the outcome either way.
 
-- **Tier 0 - local pHash match (free, offline):** compute 64-bit pHash + dHash of `<slug>_firstinitial` and compare against `images\reference_pictures` (the non-pipeline reference corpus). Accept Hamming <= 8 on both hashes; 9-14 = flag for operator review; > 14 = no match. A hit means a known better/cleaner source already exists locally.
+- **Tier 0 - local pHash match (free, offline):** compute 64-bit pHash + dHash of `<slug>_firstinitial` and compare against `images\reference_pictures` (the non-pipeline reference corpus). Accept Hamming <= 8 on both hashes; 9-14 = open both images side by side and decide, recording the reason; > 14 = no match. A hit means a known better/cleaner source already exists locally.
 - **Tier 1 - DeviantArt token decode (deterministic, no search quota):** if the original filename carries a DeviantArt token (`<title>_by_<artist>_<token>-fullview.jpg` or `<token>-<uuid>.jpg` shapes), strip the leading `d`, base36-decode the rest, and resolve `https://www.deviantart.com/deviation/<id>`. If gallery-dl is installed, fetch the fullview/original into a staging temp dir (NOT into pipeline folders directly; re-enter via 0.Originals + intake, or record for the first-pass best-source step). Mind the 2026 download clamp: reserve `"original": true` pulls for images that truly need them.
-- **Tier 2 - SauceNAO (quota-bound queue, key required):** POST the image with `output_type=2&db=999`. Free tier is ~4 searches/30s and ~100/day - this is an overnight QUEUE, never a loop. Accept similarity >= 85; 60-85 = operator review; < 60 = discard.
-- **Else - manual queue:** append the slug + reason to the needs-attention list (manifest note) for manual Lens/Yandex browsing by the operator.
+- **Tier 2 - SauceNAO (quota-bound queue, key required):** POST the image with `output_type=2&db=999`. Free tier is ~4 searches/30s and ~100/day - this is an overnight QUEUE, never a loop. Accept similarity >= 85; 60-85 = compare the pair and decide, recording the reason; < 60 = discard.
+- **Else - manual queue:** append the slug + reason to the needs-attention list (manifest note) and search Lens / Yandex with a browser tool, a few at a time. Only a slug that search cannot settle stays in the queue.
 
 Any helper script authored here that spawns subprocesses MUST pass `creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)` (Legion focus-steal rule) and NEVER writes into pipeline stage folders by hand.
 

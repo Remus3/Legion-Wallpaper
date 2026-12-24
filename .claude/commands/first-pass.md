@@ -2,10 +2,10 @@
 description: Stage 1 first pass - best-source selection, ONE AI upscale (IllustrationJaNai via .venv-upscale, else realesrgan-ncnn-vulkan x4plus-anime fallback), ONE Lanczos downscale to >= 2560x1440, light USM, save as _firstworking_##, run the G1 gate (FR metrics at common scale + sharpness/halo checks), then submit to _firstneedauth for operator approval. Use when images sit in 1.First Pass Scratch or the operator says "first pass".
 ---
 
-> **SUBAGENT-FIRST (standing protocol, operator 2026-06-20).** Always use subagents for substantive work; do not build solo in the main thread.
+> **SUBAGENT-FIRST (standing protocol).**
 > 1. **Spec first:** a Plan/design subagent emits the per-image plan (chosen source, upscaler, scale factor, USM params) BEFORE any processing; verify it vs ground truth (`tools/lw_pipeline.py status`, `ops/runtime/pipeline_state.json`, actual file dimensions) - never scaffold on assumptions.
-> 2. **New session:** confirm intent + acceptance criteria with the operator (or the Gemini director), re-probe live pipeline state, THEN act.
-> 3. **Act via subagents:** per-image worker subagents on disjoint slugs (sole merger) + a read-only `verifier` subagent gate before any "done" claim.
+> 2. **Start:** re-probe the live pipeline state, then act on the request as given. Do not stop to confirm intent; state the assumption. Only image approval waits for the operator.
+> 3. **Workers:** for a large batch, split it into per-image worker sub-agents on disjoint slugs with one merger; a small batch needs none. A read-only `verifier` subagent gate before any "done" claim.
 > 4. **Kit v10 (MAIN 0839):** no inline exception. The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it. See `CLAUDE.md` FLEET-COMMON banner.
 
 Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 2.8, T3/T4), `docs/research/UPSCALE_TOOLCHAIN.md` (model ladder + install), `docs/research/AUDIT_GATES.md` (G1 gate, section 5.1). Stage doctrine: NEVER double-resample (the old pipeline's softness bug) - exactly ONE AI upscale then exactly ONE Lanczos downscale.
@@ -16,10 +16,10 @@ Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 
    - If `tools/lw_pipeline.py` is missing or errors, STOP and report (single-writer rule).
 2. Read the tail (last ~20 lines) of `PIPELINE_LOG.md` at the project root - look for prior REJECT lines on the target slugs (rejection notes are the retry hints).
 3. Identify targets: slugs in `images\1.First Pass Scratch\` in EDITING substate (a `_firstinitial` present, no `_firstneedauth`).
-4. Tooling readiness - each item is an INSTALL TARGET from the `docs/RESTORATION_PLAN.md` install checklist, not an assumption. Check availability HERE and pick the path; never fail mid-image:
-   - **Primary upscaler:** `.venv-upscale\Scripts\python.exe` exists AND `import torch; torch.cuda.is_available()` is True AND an IllustrationJaNai model file is present (spandrel-loadable .pth/.safetensors). Missing -> report the exact install steps (venv + torch cu128 + spandrel + model download per RESTORATION_PLAN.md) and fall back.
-   - **Fallback upscaler:** `%SystemDrive%\Tools\realesrgan\realesrgan-ncnn-vulkan.exe` with the `realesrgan-x4plus-anime` model (Vulkan; no CUDA/torch dependency). Missing too -> STOP cleanly before any transition and report both install targets.
-   - **Metrics (G1):** the metrics venv (pyiqa: MS-SSIM/LPIPS/DISTS) per RESTORATION_PLAN.md. Missing -> run the OpenCV-only subset of G1 (sharpness/halo/banding) and flag the image for operator review instead of auto-passing FR metrics.
+4. Tooling readiness. Check here, not mid-image. If a tool is missing, install it by the `docs/RESTORATION_PLAN.md` checklist and go on; use the fallback only when the install fails:
+   - **Primary upscaler:** `.venv-upscale\Scripts\python.exe` exists AND `import torch; torch.cuda.is_available()` is True AND an IllustrationJaNai model file is present (spandrel-loadable .pth/.safetensors). Needs: venv + torch cu128 + spandrel + the model download.
+   - **Fallback upscaler:** `%SystemDrive%\Tools\realesrgan\realesrgan-ncnn-vulkan.exe` with the `realesrgan-x4plus-anime` model (Vulkan; no CUDA/torch dependency). Neither available after an install attempt -> stop before any transition and report the error.
+   - **Metrics (G1):** the metrics venv (pyiqa: MS-SSIM/LPIPS/DISTS) per RESTORATION_PLAN.md. Unavailable -> run the OpenCV-only subset of G1 (sharpness/halo/banding) and flag the image for operator review instead of auto-passing FR metrics.
 
 ### 1. Best-source selection (per slug)
 
@@ -41,10 +41,10 @@ Any helper script authored here that spawns subprocesses MUST pass `creationflag
 Compute at COMMON SCALE: downscale the output to the source resolution with Lanczos; NEVER upscale the reference (that manufactures a blurry reference and approves soft output).
 
 - Alignment asserts first: integer scale factor, identical aspect, no crop/pad/offset. An unexplained SSIM cliff is an alignment bug before it is a quality bug.
-- MS-SSIM >= 0.92 pass; 0.85-0.92 flag; < 0.85 hard fail. LPIPS <= 0.20 pass; 0.20-0.30 flag; > 0.30 hard fail. DISTS advisory (log; LPIPS-bad + DISTS-fine = re-synthesized texture -> flag).
-- Laplacian-variance ratio output/source >= 1.0 (ratio < 0.9 = the double-resample softness bug - hard fail); median edge width logged; halo detector (overshoot/undershoot > 8/255 on > 5% of strong edges = flag).
-- Banding delta <= 0 (processing must not add band edges).
-- Thresholds are calibration seeds (AUDIT_GATES.md 6.4) - log every metric to the manifest regardless of verdict.
+- The thresholds are `DEFAULT_G1_THRESHOLDS` in `tools/lw_g1_gate.py`; read them there. As of 2026-12-24: MS-SSIM >= 0.98 pass, < 0.96 hard fail, flag between; LPIPS <= 0.12 pass, > 0.20 hard fail, flag between. DISTS advisory (log; LPIPS-bad + DISTS-fine = re-synthesized texture -> flag).
+- Laplacian-variance ratio output/source >= 1.0, else hard fail (softness; the floor is dropped for downscale-only outputs, ADR-006). Halo detector: more than 5% of near-edge pixels ringing = flag.
+- Banding: `cambi_delta` > 2.0 = flag. `band_delta` is recorded for information only at this stage (LEDGER 265).
+- Log every metric to the manifest regardless of verdict.
 
 Hard fail -> do NOT submit; save the evidence, adjust (different model/params) and loop back to section 2, or queue for the operator with the metric report.
 
