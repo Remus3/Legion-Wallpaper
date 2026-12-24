@@ -2,10 +2,10 @@
 
 Legion Wallpaper (LW, hand-off code LW) - a staged, self-auditing image restoration pipeline for the Legion machine's wallpaper corpus: `images\0.Originals` -> recover source -> single upscale -> masked cleaning -> face/eye polish -> gate ladder audit -> approved 2560x1440 PNG. Product: ADR-002/ADR-003; plan: `docs/RESTORATION_PLAN.md`.
 
-Read at session start: `LW-NEXT-SESSION.txt`, `docs/ARCHITECTURE.md`, `docs/OPERATIONS.md`, `ROADMAP.md`. Decisions: `docs/adr/`. Ledger: `docs/LEDGER.md`. The reasoning, incidents and measurements behind every rule below are in `docs/claude-md-history.md` (verbatim pre-condense text) - read it before re-opening any rule.
+Read at session start: `LW-NEXT-SESSION.txt`. Read when the task needs it: the `## Now` section of `ROADMAP.md` (the file is large; grep for an item id), `docs/ARCHITECTURE.md`, `docs/OPERATIONS.md`. Decisions: `docs/adr/`. Ledger: `docs/LEDGER.md`. The reasoning, incidents and measurements behind every rule below are in `docs/claude-md-history.md` (verbatim pre-condense text) - read it before re-opening any rule.
 
 <!-- FLEET-COMMON BEGIN -->
-## FLEET COMMON - identical in every repo on this machine. Do not edit here.
+## FLEET COMMON - shared by every repo on this machine. LW carries local edits (below).
 
 ################################################################################
 #  SUB-AGENT FIRST. THE MAIN SESSION IS THE OPERATOR'S - KEEP IT CLEAR.        #
@@ -19,14 +19,19 @@ Read at session start: `LW-NEXT-SESSION.txt`, `docs/ARCHITECTURE.md`, `docs/OPER
 #  progress file instead.                                                      #
 ################################################################################
 
-Source of truth: MAIN's fleet kit. A change lands ONLY as a new kit version
-announced by a MAIN note; this block is byte-pinned and a test fails on any local
-edit. Tree-specific rules go BELOW this block, never inside it.
+Source of truth: MAIN's fleet kit. A change normally lands as a new kit version
+announced by a MAIN note. The operator allowed local edits in this tree on
+2026-12-24; they are this paragraph, the heading and item 1, and MAIN was told. The
+block is byte-pinned: an edit must move the pin in ops/fleet_kit/ in the same commit.
+Adopting a kit replaces this block, so rules LW must keep go BELOW it.
 
 1. ACT, DON'T ASK. Operator acceptance of recommendations is ~100 percent. A blocked
    decision goes to a distinct adjudicator agent and its call is taken now and
    recorded (decision, alternatives, why) in the commit or doc. Only physical acts,
-   passwords and OAuth grants wait for the operator, batched into one ask.
+   passwords and OAuth grants wait for the operator, batched into one ask. Routine
+   work is never handed to the operator: the session itself downloads, installs,
+   configures, starts, restarts and cleans up, and uses any app, browser, screenshot,
+   computer-use tool or the GPU the task needs, inside the locks and protections here.
 2. CHAT IS THE OPERATOR'S CONSOLE - QUIET. Results only: numbers, paths, verdicts,
    and anything the operator must act on. No narration, no plans, no recaps, no
    session reviews; the item-13 checklist is the one sanctioned task list.
@@ -233,16 +238,22 @@ edit. Tree-specific rules go BELOW this block, never inside it.
 # LW rules (tree-specific, below the fleet block)
 
 ## Paths
-- Root `<repo>\`. Python 3.14 = `python` on PATH. Health `ops/runtime/health.json`; logs `logs/YYYY-MM-DD.log`; API keys `API-Key-*.txt` (gitignored).
+- Root `<repo>\`. Python 3.14 = `python` on PATH. Live state: `python tools/lw_facts.py`; logs `logs/YYYY-MM-DD.log`; API keys `API-Key-*.txt` (gitignored).
 - Scratch root (MAIN ORDER 2026-11-16-2145, E-ROOT): every helper script, commit-message file, log or copy written outside the repo - kit adoption, sessions, sub-agents, lanes - goes ONLY under `<sidecar-drive>:\Sidecars\LW\Scratch`, from `python tools/lw_paths.py scratch <name>`; never a drive-root tmp/temp/scratch/worktree folder (`tests/test_no_drive_root_scratch.py`). Child prompts carry `lw_race_guards.SCRATCH_RULE`.
 - Repo is PUBLIC: never write an account home path into a tracked file (`tests/test_no_account_paths.py`). Resolve via `tools/lw_paths.py`, `$LOCALAPPDATA` in hooks/.ps1, `~`/`%USERPROFILE%` in config, `<account>` in prose.
+
+## Machine use
+- The session does the work itself (operator, 2026-12-24): it downloads, installs, configures, starts and restarts what a task needs, and uses the browser, screenshots, computer use, desktop apps and the GPU without asking.
+- These still hold: secrets and public-repo rules, Recycle Bin for irreplaceable files, history rewrites only on MAIN's ORDER, the commit / push / suite guards, the GPU and race locks, `images/` stage moves only through `tools/lw_pipeline.py`, and image approval by the operator.
+- Before a download, check the source and license, and pin the version. Record a model in `docs/GEN_MODELS.md`. Heavy ML goes in a side venv, never in `requirements.txt`.
+- The operator is asked only for an image approval, a password, an OAuth grant or a physical act.
 
 ## Hard rules
 - `py_compile` before any restart (`pythonw.exe` crashes silently on a syntax error).
 - Atomic writes only: `tmp.write_text(...); tmp.replace(target)`.
 - Never `Stop-Process` (hangs the MCP pipe); use `taskkill /F /PID`.
 - Commit messages: `git commit -F <tmpfile>` (ASCII) or a single-quoted here-string; never double-quoted or piped. `tools/precommit_gate.py` blocks banned glyphs + net-new ruff on staged lines.
-- Restart via `restart_trigger.txt` (any content); verify new `pid`, `alive=true`, `last_reload_ok=true` in `ops/runtime/health.json`; fallback `taskkill /F /PID`.
+- LW has no supervisor: nothing reads `restart_trigger.txt` or writes `ops/runtime/health.json`. Restart a server by ending its PID (`taskkill /F /PID`) and starting it again; `python tools/lw_served_probe.py` must then read `current`.
 - Never emit the Claude co-author trailer; `.githooks/commit-msg` strips it. A genuine human co-author trailer is fine.
 - Bot PRs (MAIN 0034 DEPENDABOT-MERGE-RULE, LEDGER 338): never merge a Dependabot or other bot PR as-is (no merge commit, no rebase-merge). LW takes path B only: close the PR with a one-line reason and re-apply the bump as an operator commit via fleet_gitlock. Path A (GitHub squash, operator author, every `Co-authored-by:` removed) is NOT used: a server-side squash records the GitHub web-flow committer (fleet_identity `web-merge-committer`). After any merge done on GitHub, run `python tools/lw_postmerge_scan.py` and read it back; a hit is fixed only via `fleet_rewrite.py` under MAIN 2312's scope. Repo `allow_auto_merge` is false (read back 2026-10-19). Dependabot alerts stay on.
 - `.githooks/` is the AUTHORITATIVE gate; Claude hooks fire headless on CLI 2.1.220 and are defense in depth. Verify with `python tools/install_git_hooks.py --check` (in `drift_guard`), never by file presence. Before concluding hooks do not fire, rule out invalid `.claude/settings.json` JSON and an untrusted / split-key workspace (both checked by `drift_guard`).
@@ -261,11 +272,11 @@ edit. Tree-specific rules go BELOW this block, never inside it.
 - Safety floors MAIN cannot lift for the headless responder: D1 history rewrite, D2 visibility / public push, D4 deletions. D3, D5-D8 a verified MAIN note may authorize. Destructive or outward-facing acts still get confirmed.
 
 ## Verification tiers
-- Tier-0 cosmetic: Edit + `py_compile`. Tier-1 one module: `py_compile` + its tests. Tier-2 schema / engine / core contract (when in doubt, classify up): full `tests/` + restart.
+- Tier-0 cosmetic: Edit + `py_compile`. Tier-1 one module: `py_compile` + its tests. Tier-2 schema / engine / core contract (when in doubt, classify up): full `tests/` + restart of any running server it touches.
 - Run a suite once, trust exit code + result file; re-run only after an edit or a demonstrable pipe glitch. One full suite per committed tree sha (MAIN REPO-REVIEW perf 2.7): `done_gate.json`'s graded sha is the cache; a verifier re-runs the cited tests plus `--lf`, not the whole suite again.
 - Tier-2: before claiming green, re-run fresh, `ls` every cited test file, report this run's counts; never carry a subagent's count forward - the `verifier` subagent re-checks.
 - Verify external state live (keys, PIDs, "X is broken") before asserting it.
-- Text-first: files via Read/Edit/Write/Grep/Glob; state via `ops/runtime/health.json`; visual tools only for rendered pixels (escape hatch `ops/runtime/allow_visual.flag`). Skip screenshots for backend/doc changes.
+- Read files and state as text where a text path exists; it is quicker and exact. For anything rendered, look at the pixels. `tools/text_first_guard.py` still denies the Windows-MCP Scrape and clipboard-read tools; when no text path exists, create `ops/runtime/allow_visual.flag` yourself.
 - UI page change: run the 5-phase fixture audit (STRUCTURE / TYPOGRAPHY / HIT-TARGETS / ASCII / HIERARCHY) subagent BEFORE commit; fix every MUST-FIX in the same slice.
 
 ## Engineering

@@ -1,4 +1,4 @@
-## FLEET COMMON - identical in every repo on this machine. Do not edit here.
+## FLEET COMMON - shared by every repo on this machine. LW carries local edits (below).
 
 ################################################################################
 #  SUB-AGENT FIRST. THE MAIN SESSION IS THE OPERATOR'S - KEEP IT CLEAR.        #
@@ -12,14 +12,19 @@
 #  progress file instead.                                                      #
 ################################################################################
 
-Source of truth: MAIN's fleet kit. A change lands ONLY as a new kit version
-announced by a MAIN note; this block is byte-pinned and a test fails on any local
-edit. Tree-specific rules go BELOW this block, never inside it.
+Source of truth: MAIN's fleet kit. A change normally lands as a new kit version
+announced by a MAIN note. The operator allowed local edits in this tree on
+2026-12-24; they are this paragraph, the heading and item 1, and MAIN was told. The
+block is byte-pinned: an edit must move the pin in ops/fleet_kit/ in the same commit.
+Adopting a kit replaces this block, so rules LW must keep go BELOW it.
 
 1. ACT, DON'T ASK. Operator acceptance of recommendations is ~100 percent. A blocked
    decision goes to a distinct adjudicator agent and its call is taken now and
    recorded (decision, alternatives, why) in the commit or doc. Only physical acts,
-   passwords and OAuth grants wait for the operator, batched into one ask.
+   passwords and OAuth grants wait for the operator, batched into one ask. Routine
+   work is never handed to the operator: the session itself downloads, installs,
+   configures, starts, restarts and cleans up, and uses any app, browser, screenshot,
+   computer-use tool or the GPU the task needs, inside the locks and protections here.
 2. CHAT IS THE OPERATOR'S CONSOLE - QUIET. Results only: numbers, paths, verdicts,
    and anything the operator must act on. No narration, no plans, no recaps, no
    session reviews; the item-13 checklist is the one sanctioned task list.
