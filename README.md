@@ -97,7 +97,7 @@ operating contract ([`CLAUDE.md`](CLAUDE.md)); hooks and git gates enforce it.
 | Piece | Where | What it does |
 |---|---|---|
 | Operating contract | `CLAUDE.md` | Rules, verification tiers, gates and session rituals every agent session loads first |
-| Multi-agent framework | `docs/AGENTS.md`, `.claude/` | Orchestrator, worktree subagents, and a read-only verifier that must confirm before a merge |
+| Multi-agent framework | `.claude/` | Orchestrator, worktree subagents, and a read-only verifier that must confirm before a merge |
 | Commit gates | `.githooks/`, `tools/precommit_gate.py` | Banned glyphs, net-new lint, AI attribution stripped, operator identity only on push |
 | Publication guards | `tests/test_no_secret_literals.py`, `tests/test_no_account_paths.py` | Sweep every tracked file for credentials and account paths, pinned by sha256 |
 | Headless lanes | `ops/loop/`, `ops/fleet_kit/` | Scheduled inbox responder, CI watchdog and weekly hygiene, all spawned through one vendored, fail-closed kit |

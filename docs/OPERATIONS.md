@@ -1,8 +1,7 @@
 # Legion Wallpaper - Operations Reference
 
-_Living document. Full ops command set for Legion sessions. Product TBD - the
-generic conventions below are live now; product-specific commands land here as
-the product ships._
+_Living document. Ops commands for Legion sessions. The product is the staged image
+restoration pipeline (ADR-002, ADR-003); its commands are in `.claude/commands/`._
 
 ---
 
@@ -18,9 +17,8 @@ Bare `py` is BANNED on every Legion runnable/doc surface: PEP 514 resolves it
 to a pymanager runtime (`AppData\Local\Python\pythoncore-3.14-64`) with ZERO
 third-party packages, so a launcher-spelled pytest run silently executes a
 pytest-less interpreter (a past incident on this machine zeroed a test suite).
-Always spell the canonical absolute path (quoted) in commands, hooks, docs, and
-scheduled tasks. Guard test: not yet written - add `tests/test_bare_py_ban.py`
-(the test suite exists as of 2026-07-17; the guard file is still absent).
+Write `python` in commands, hooks and docs (this repo is public, so no absolute
+account path); a scheduled task resolves `pythonw.exe` at install time.
 
 Use `pythonw.exe` for background daemons and hooks (no console window). Use
 `python.exe` for scripts that need stdout.
@@ -30,8 +28,11 @@ Use `pythonw.exe` for background daemons and hooks (no console window). Use
 ## Quick health check
 
 ```powershell
-# Full health JSON (TBD until a producer exists - see docs/ARCHITECTURE.md)
-python -c "import json; print(json.dumps(json.loads(open(r'ops/runtime/health.json').read()), indent=2))"
+# Live state: git, tasks, pipeline, inbox
+python tools/lw_facts.py
+
+# Scheduled-job health
+python tools/lw_job_health.py
 
 # Log tail (today)
 python -c "import time; from pathlib import Path; print(Path('logs/'+time.strftime('%Y-%m-%d')+'.log').read_text(encoding='utf-8',errors='replace')[-4000:])"
@@ -40,61 +41,39 @@ python -c "import time; from pathlib import Path; print(Path('logs/'+time.strfti
 HTTP health endpoints: the two read-only servers each expose `/api/health` -
 run dashboard on `127.0.0.1:8900` (`tools/lw_rundash.py`) and pipeline monitor
 on `127.0.0.1:8901` (`tools/lw_monitor.py`). Both are started on demand, not
-supervised; the product's own health producer is still TBD.
+supervised: if one is needed and does not answer, start it.
 
 ---
 
-## Restart LW
+## Restart a server
 
-**Normal restart** (supervisor picks up within ~5s - supervisor is TBD, not yet
-written or registered):
-
-```
-echo restart > restart_trigger.txt
-```
-
-**Verify:** read `ops/runtime/health.json` - confirm new `pid`, `alive=true`,
-`last_reload_ok=true`. A restart without this read-back does not count as
-verified.
-
-**Hard fallback** (if the supervisor is also dead):
+LW has no supervisor. End the server's PID and start it again:
 
 ```powershell
 taskkill /F /PID <pid>        # never Stop-Process - hangs MCP pipe
-schtasks /Run /TN "LW-Supervisor"   # NOT YET REGISTERED - see roster below
+pythonw tools/lw_rundash.py   # or tools/lw_monitor.py
+python tools/lw_served_probe.py   # must read `current`
 ```
-
-**Do NOT use** `Stop-Process` or a restart .bat from an interactive shell - use
-`taskkill /F /PID`.
 
 ---
 
 ## Scheduled tasks (Legion)
 
-Naming convention: every LW scheduled task is named `LW-*`. **Four are
-registered**: `LW-Wallpaper` (2026-07-18), `LW-WeeklyHygiene` and
-`LW-CIWatchdog` (both 2026-08-02), and `LW-InboxResponder` (2026-09-11, **DISABLED 2026-09-20** - see its row).
-A fifth, `LW-PipelineBuild`, was registered 2026-11-29 (MAIN ORDER W48 LW-3) - see its row.
-Only `LW-Supervisor` is unarmed, and it is
-blocked on a MISSING SCRIPT rather than on operator approval - the roster review
-of 2026-08-02 settled the approvals. Do not register a row whose target file
-does not exist: an armed task pointing at a missing script fails on every
-trigger, silently, forever.
+Naming convention: every LW scheduled task is named `LW-*`. Read back 2026-12-24:
+`LW-Wallpaper`, `LW-WeeklyHygiene`, `LW-CIWatchdog`, `LW-InboxResponder` and
+`LW-PipelineBuild` are Ready; `LW-Cutover-E` is Disabled on purpose. Do not register
+a task whose target file does not exist: it fails on every trigger, silently.
 
 | Task | Trigger | Context | Description | Status |
 |---|---|---|---|---|
 | `LW-Wallpaper` | At logon + time trigger, repeat PT3M | <account> / LeastPrivilege | Runs `pythonw.exe tools/lw_wallpaper_rotate.py tick` - desktop wallpaper deck rotator, every image once before any repeat (LEDGER 34); each tick first syncs the best version of every library slug into the wallpaper root (`lw_wallpaper_sync.plan_library`, up to 40 copies per tick, `sync_library` in tools/lw_wallpaper_config.json) | REGISTERED 2026-07-18. Carries no `<Hidden>` element and does not need one: `pythonw.exe` has no console to show. Do not "fix" this row by analogy with the two below. |
-| `LW-Supervisor` | At logon | <account> / HIGHEST | Runs `pythonw.exe ops/lw_supervisor.py` - owns the main process lifecycle, PID lock, restart trigger (supervisor script TBD) | BLOCKED ON SCRIPT - `ops/lw_supervisor.py` does not exist, so this is gated on the file, not on operator approval; registering it today arms a task that fails every logon |
 | `LW-GeminiAudit` | Daily | <account> | Gemini read-only auditor pass over the repo (`tools/gemini_audit.ps1` - exists) | **DROPPED 2026-08-02 - do not register.** `gemini-removal` retired the vendor this task exists to run; the loop's auditor role now runs read-only Claude. The script stays on disk as the rollback path, so this row stays here as a record rather than being deleted. |
 | `LW-WeeklyHygiene` | Weekly Sunday 04:17 | <account> | Unattended `/weekly-hygiene` pass via headless Claude (`tools/weekly_hygiene_run.ps1`) | **REGISTERED 2026-08-02** (operator direction). Verified `Ready`. Its `-Model` default was `claude-sonnet-4-6`, not a current model id - fixed to `claude-sonnet-5` in the same change, because arming a weekly task nobody watches with a stale id fails silently every Sunday. |
 | `LW-CIWatchdog` | Boot + PT2M repeat (XML) | <account> / LeastPrivilege | `tools/ci_watchdog.py` - unattended headless-claude red-main CI auto-fixer, one pass per invocation. Acts ONLY on a settled `failure` (queued/pending/unavailable/not-evaluated all wait); 2 attempts per failing sha; isolated worktree; self-gates the merge on the fix branch's OWN green CI at its OWN head sha. Kill switch: create `ops\runtime\ci_watchdog\HALT` (an empty file counts) or `Disable-ScheduledTask LW-CIWatchdog` | **REGISTERED 2026-08-02** (operator direction). Verified `Ready`. |
-| `LW-InboxResponder` | Time trigger, repeat PT5M, indefinite | <account> / Limited | `pythonw.exe tools/lw_inbox_responder.py --once` - cross-repo mail responder. One scan per invocation: a note in `moon_sync_inbox/` that is NEW by content digest spawns a DETACHED HEADLESS session in this repo, never the operator's window. Cold start baselines and spawns nothing; at most 3 spawns per cycle, the remainder deferred not dropped. Allowlist A1-A5 with CS's and RSC's refutations applied, deny set D1-D8, default deny. Kill switch: create `ops\runtime\inbox_responder\HALT` (an empty file counts, and it is checked before the inbox is read) or `Disable-ScheduledTask LW-InboxResponder`. Run log: `ops\runtime\inbox_responder\runs.jsonl`, append-only, one JSON object per NON-IDLE cycle (`event` is `cycle` / `halted` / `cold_start`, with a real UTC `ts`, the deferred count, and the per-note verdict + rule + `checked` so a refusal is distinguishable from a gate that could not run). An idle cycle writes NOTHING on purpose - liveness is `Get-ScheduledTaskInfo LW-InboxResponder` (`LastRunTime`, `LastTaskResult`), and 288 empty lines a day would bury the ones that carry an answer | **REGISTERED 2026-09-11** (operator direction - registering it is D5 in the responder's own deny set, so it was built, tested and left unarmed until the operator said to). Verified `Ready`; forced one run, `LastTaskResult` 0. Baseline written under supervision: 142 notes, 0 spawned. **DISABLED 2026-09-20** via `Disable-ScheduledTask LW-InboxResponder` (State `Disabled`, `Settings.Enabled` False; the HALT file is UNTOUCHED and re-arming is still the operator's call). Reason, measured that day: 2,565 of 2,565 runlog rows are `event: halted`, 100.0 percent, 0 spawns ever, over 8d 22:05:43 - the gate cannot pass while HALT is present, so each fire did no work. **Two claims in this row were WRONG and are corrected here.** (1) "An idle cycle writes NOTHING on purpose ... 288 empty lines a day would bury the ones that carry an answer" - a HALTED cycle is classified NON-IDLE at `tools/lw_inbox_responder.py:516-520` and writes a row unconditionally, so the task was writing 287.5 rows/day measured, i.e. exactly the 288 lines/day this row claims to avoid. (2) `runs.jsonl` has no size or line cap and no trim path (`grep` for `MAX_`/`_trim` finds neither), so it is UNBOUNDED: 546,558 B / 2,565 rows measured, 61.3 KB/day, ~22.4 MB/year projected. **Third correction, 2026-09-20:** "the gate cannot pass while HALT is present" was FALSE for a caller that passed `--halt`. The flag took the real switch as its argparse DEFAULT, so `--halt <a path that does not exist>` REPLACED the kill switch rather than adding one, and a probe run with it PROCEEDED while the operator's HALT sat untouched on disk (the control with no argument halted). Fixed: `halt_reason()` now consults the DEFAULT switch whatever the argv said, so an override can add a gate and can never remove one; the test seam is the module attribute, which no command line can reach. Re-measured after the fix: `--halt <absent>` and the no-argument control both report the same `halted` reason. Reverse with one command: `Enable-ScheduledTask -TaskName LW-InboxResponder`. |
+| `LW-InboxResponder` | Time trigger, repeat PT5M, indefinite | <account> / Limited | `pythonw.exe tools/lw_inbox_responder.py --once` - cross-repo mail responder. One scan per invocation: a note in `moon_sync_inbox/` that is NEW by content digest spawns a DETACHED HEADLESS session in this repo, never the operator's window. Cold start baselines and spawns nothing; at most 3 spawns per cycle, the remainder deferred not dropped. Allowlist A1-A5 with CS's and RSC's refutations applied, deny set D1-D8, default deny. Kill switch: create `ops\runtime\inbox_responder\HALT` (an empty file counts, and it is checked before the inbox is read) or `Disable-ScheduledTask LW-InboxResponder`. Run log: `ops\runtime\inbox_responder\runs.jsonl`, append-only, one JSON object per NON-IDLE cycle (`event` is `cycle` / `halted` / `cold_start`, with a real UTC `ts`, the deferred count, and the per-note verdict + rule + `checked` so a refusal is distinguishable from a gate that could not run). An idle cycle writes NOTHING on purpose - liveness is `Get-ScheduledTaskInfo LW-InboxResponder` (`LastRunTime`, `LastTaskResult`), and 288 empty lines a day would bury the ones that carry an answer | **REGISTERED 2026-09-11** (operator direction - registering it is D5 in the responder's own deny set, so it was built, tested and left unarmed until the operator said to). Verified `Ready`; forced one run, `LastTaskResult` 0. Baseline written under supervision: 142 notes, 0 spawned. Disabled 2026-09-20, enabled again by 2026-10-03; read back 2026-12-24: Ready, last result 0, no HALT file. `--halt <path>` adds a gate and never replaces the default HALT switch. Stop it with the HALT file or `Disable-ScheduledTask -TaskName LW-InboxResponder`. `runs.jsonl` has no size cap. |
 | `LW-PipelineBuild` | Weekly Saturday 03:37 (XML CalendarTrigger, no Repetition) | <account> / LeastPrivilege | `pythonw.exe tools/lw_build_lane.py --run` - ONE kind=build headless slice a week for the image-pipeline tooling (MAIN ORDER 2026-11-29-1415 W48 LW-3, lane schedule). HALT first (`ops\runtime\pipeline_build\HALT`, an empty file counts), then the kit lane `pipeline-build` (`fleet_lanes.run_lane`: exclusive name, clean detached worktree), then one `lw_headless_env.spawn` (fleet_headless.spawn, bare=False, floors in hooks, `kind=build`, `writes_code=True`, governor `queued`, note `pipeline-build-slice`, 2 h timeout). The child does one TDD slice on a local `lane/pipeline-build-<date>` branch in the worktree and NEVER pushes or merges; an attended session lands it. Run rows: `ops\runtime\pipeline_build\runs.jsonl` + lw_runlog `LW-PipelineBuild`. Dry look: `--plan`. Kill switch: the HALT file or `Disable-ScheduledTask LW-PipelineBuild`. | **REGISTERED 2026-11-29** by `python tools/lw_build_lane.py --install` (interactive session; the verified MAIN ORDER naming the weekly lane schedule is the D5 authorization). Read back `schtasks /Query /TN LW-PipelineBuild /V /FO LIST`: Ready, Enabled, Weekly SAT 3:37 AM, Next Run 12/5/2026 3:37 AM, Task To Run pythonw.exe; Export reads `<Hidden>true</Hidden>`, 0 Repetition. DONE when a `kind: build` row with note `pipeline-build-slice` lands in `ops/loop/control/headless_usage.jsonl`. |
 
-Registration commands. `LW-WeeklyHygiene` (2026-08-02) and
-`LW-InboxResponder` (2026-09-11) are the lines that were actually RUN; the other
-two are held until their target script exists, and `LW-GeminiAudit` is retired
-outright.
+Registration commands. `LW-GeminiAudit` is retired and is never registered.
 
 `LW-InboxResponder` is registered from PowerShell, NOT with `schtasks`, and the
 reason is a measured failure rather than a preference. The first published line
@@ -123,35 +102,13 @@ type nul > "ops\runtime\inbox_responder\HALT"
 del "ops\runtime\inbox_responder\HALT"
 ```
 
-**ALL THREE HEADLESS LANES ARE CURRENTLY DISARMED (2026-09-11, operator
-direction at a session wrap; LEDGER 189 + 191).**
-`ops\runtime\inbox_responder\HALT`, `ops\runtime\ci_watchdog\HALT` and
-`ops\runtime\weekly_hygiene\HALT` all exist and carry a dated reason inside.
-**CORRECTED 2026-09-20 - this paragraph was true for all three lanes and is now
-true for two.** Measured live the same day: `LW-CIWatchdog` Ready,
-`LW-WeeklyHygiene` Ready, `LW-Wallpaper` Ready, and `LW-InboxResponder`
-**Disabled**. The responder was disabled deliberately after two sibling trees
-refused to pair with it and no third volunteered, and because every one of its
-2,566 runlog rows was `event: halted` with zero spawns ever - a task firing 288
-times a day to log that it did nothing is noise, not liveness. Its HALT file is
-UNTOUCHED and `Enable-ScheduledTask -TaskName LW-InboxResponder` reverses it in one
-command, so the operator's configuration was not discarded. Read the row above for
-that lane rather than this paragraph.
-
-The REMAINING scheduled tasks stay REGISTERED and Ready on purpose: the HALT file
-is the documented mechanism and is checked before each lane reads anything, so
-unregistering would discard the operator's configuration to achieve what an
-empty file already achieves. All three were PROVED halted after the switches
-landed - the responder answered `{"halted": ..., "spawned": []}` and the
-watchdog reported `decision.action = halt`, and the hygiene script printed its
-HALT reason and exited 0 without invoking `claude` - each quoting the reason
-text back, which also proves they read the file's CONTENT and not merely its
-existence. The weekly-hygiene lane had NO switch before this wrap and one was
-added (`tools/weekly_hygiene_run.ps1`, checked before anything is written or
-spawned, empty file still halts), with arms in
-`tests/test_headless_lane_kill_switches.py` pinning that the check precedes the
-`claude` call. RE-ARMING IS THE OPERATOR'S CALL: delete the three files. A
-session must not delete them to "fix" a lane that looks idle.
+**Two lanes are halted (read back 2026-12-24).** `ops\runtime\ci_watchdog\HALT` and
+`ops\runtime\weekly_hygiene\HALT` exist, dated 2026-09-11, "on operator direction".
+Their tasks stay registered and Ready; each run reads the HALT file first and exits.
+A HALT file is the operator's switch: a session does not delete it to revive an idle
+lane. The work does not wait for it: a session reads CI itself after a push and can
+run `/weekly-hygiene` at any time. `LW-InboxResponder` and `LW-PipelineBuild` have no
+HALT file. `tests/test_headless_lane_kill_switches.py` pins that the check comes first.
 
 ```
 REM REGISTERED 2026-08-02, ARGS CORRECTED 2026-08-17.
@@ -166,10 +123,6 @@ REM cannot express; to restore that, export the XML, insert the element and
 REM re-register with /Create /XML /F. This flag form alone will not set it.
 schtasks /Create /TN "LW-WeeklyHygiene" /SC WEEKLY /D SUN /ST 04:17 /F ^
   /TR "powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"<repo>\tools\weekly_hygiene_run.ps1\""
-
-REM BLOCKED ON SCRIPT - ops\lw_supervisor.py does not exist
-schtasks /Create /TN "LW-Supervisor" /SC ONLOGON /RL HIGHEST /F ^
-  /TR "\"pythonw\" \"<repo>\ops\lw_supervisor.py\""
 
 REM REGISTERED 2026-08-02 - by its OWN tool, not by schtasks flags.
 REM A bare `/SC ONSTART /RI 2` is REJECTED outright ("/RI ... not applicable for
@@ -242,8 +195,7 @@ Get-ScheduledTask -TaskName 'LW-*' | ForEach-Object { $n=$_.TaskName; $x=Export-
 ```
 
 Check state: `Get-ScheduledTask -TaskName "LW-*" | Select TaskName, State`
-(expected today: `LW-Wallpaper`, `LW-WeeklyHygiene`, `LW-PipelineBuild` and `LW-CIWatchdog` all
-Ready, nothing else).
+(expected: the five Ready and one Disabled task listed at the top of this section).
 
 ---
 
@@ -301,27 +253,13 @@ default-branch history: every commit has the operator as author AND committer.
    Repo `allow_auto_merge` is false; no workflow merges PRs. Dependabot alerts
    and security updates stay on.
 
-## Pre-flight before any restart
-
-```powershell
-# 1. py_compile all modified files
-python -m py_compile <file.py>
-
-# 2. Atomic write (don't hand-roll):
-#    tmp.write_text(...); tmp.replace(target)
-
-# 3. Batch related runtime edits, then restart ONCE
-```
-
----
-
 ## Useful commands
 
 ```powershell
 # Scheduled-task state (LW roster)
 Get-ScheduledTask -TaskName "LW-*" | Select TaskName, State
 
-# Hard kill (fallback only)
+# End a process
 taskkill /F /PID <pid>
 
 # Compile check before any restart
@@ -334,11 +272,10 @@ python -m py_compile <file.py>
 
 | Path | What it is |
 |---|---|
-| `ops/runtime/health.json` | Live PID + alive flag + last_reload_ok (TBD - no producer yet) |
-| `restart_trigger.txt` | Supervisor restart trigger (repo root) |
 | `logs/YYYY-MM-DD.log` | Daily log (30-day retention) |
 | `docs/LEDGER.md` | Append-only per-item completion ledger |
-| `WAKEUP_NOTES.md` | Session hand-off notes (newest-first) |
+| `LW-NEXT-SESSION.txt` | The hand-off file: the only continuity between sessions |
+| `WAKEUP_NOTES.md` | Session history (newest-first) |
 | `docs/adr/` | Decision records |
 | `moon_sync_inbox/` | Cross-repo channel with RC (gitignored on BOTH sides). RC's mirror is `<RC>\moon_sync_inbox\`. Read it at session start whenever the shared `ops/loop/slots.py` / `winmutex.py` are in play - a change to either is a joint act, never unilateral. Both sessions independently invented a channel on 2026-07-26 before finding the other's; this table entry exists so the next one does not. |
 
@@ -364,10 +301,9 @@ standing reference living there gets archived by design._
     `tools/weekly_hygiene_run.ps1` - all agent/hook-invoked, none pinned to a shell
     binary that needs changing. Nothing to switch; revisit only if LW registers a
     powershell-executing task.
-  - **Agent sessions stay on 5.1** (RC doc sec 4c): Claude Code's PowerShell tool
-    invokes `powershell.exe` and no setting selects the binary. So KEEP WRITING
-    5.1-COMPATIBLE POWERSHELL - no `&&`/`||`, no ternary, no `??`. Escape hatch if
-    ever needed: `& '%ProgramFiles%\PowerShell\7\pwsh.exe' -NoProfile -File <s>`.
+  - **Agent sessions run PowerShell 7** (seen 2026-12-24: the PowerShell tool reports
+    pwsh). Write committed `.ps1` files so that 5.1 parses them too, because scheduled
+    tasks and hooks name `powershell.exe`: no `&&`/`||`, no ternary, no `??` in them.
   - **The no-em-dash ASCII rule STANDS - do not relax it.** RC measured that PS7
     parses a no-BOM UTF-8 `.ps1` containing an em-dash with 0 errors, so that one
     5.1 failure mode is gone under pwsh. It remains LIVE anywhere `powershell.exe`

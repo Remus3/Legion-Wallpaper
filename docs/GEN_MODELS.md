@@ -181,8 +181,8 @@ txt2img path and by `tools/lw_gen_weaponpass.py` on the inpaint path.
 | CLIP ViT-H image encoder | h94/IP-Adapter, models/image_encoder | huggingface.co/h94/IP-Adapter | Apache-2.0 | 6ca9667da1ca9e0b0f75e46bb030f7e011f44f86cbfb8d5a36590fcd7507b030 | 2026-07-16 | 2.528 GB, `tools/models/ip-adapter/models/image_encoder/model.safetensors`. REQUIRED by both adapter variants below - do not re-download per variant. Must be registered on the pipe BEFORE `enable_model_cpu_offload`, or it stays unhooked on CPU and the run dies on a device mismatch (`lw_gen_run.py` `_load_pipeline_locked`, `lw_gen_weaponpass.py:262-274`) |
 | IP-Adapter plus-face SDXL ViT-H | h94/IP-Adapter, sdxl_models | huggingface.co/h94/IP-Adapter | Apache-2.0 | 677ad8860204f7d0bfba12d29e6c31ded9beefdf3e4bbd102518357d31a292c1 | 2026-08-16 | 847517512 bytes (0.848 GB) at `tools/models/ip-adapter/sdxl_models/ip-adapter-plus-face_sdxl_vit-h.safetensors`; on-disk size matches the HF file tree EXACTLY, so the transfer is complete. A `.bin` of the same weights also exists upstream (1013454761 bytes) - take the safetensors. Face-tuned: fine-grained PATCH embeddings from face crops rather than the general adapter's ONE global embedding, so it is the expected fix for what the general adapter dropped (whisker markings, bone structure) AND for its two measured costs (sharpness `lap_var` 416-492 -> 138-231; a second fox familiar hallucinating in at scale >= 0.5). Reuses the image encoder above - do NOT re-download it. Select with `--ip-adapter-weight-name ip-adapter-plus-face_sdxl_vit-h.safetensors`; WITHOUT that flag the default silently falls back to the general adapter (`tools/lw_gen_run.py` `resolve_ip_adapter`). Operator-approved 2026-08-16; the row was written BEFORE the fetch per the rule at the top of this file, and sha256 + date filled after. A first fetch attempt failed before transferring (left `refs/main` with an empty `blobs`); the retry succeeded with no error and the failure was never reproduced |
 
-Multi-GB fetches are OPERATOR-RUN by the policy in "Phase-0 setup" below - Claude
-does not execute them. Command for the pending row:
+The session runs these fetches itself (operator, 2026-12-24), after the row is written.
+Command for the row above:
 
 ```
 "<repo>\.venv-gen\Scripts\python.exe" -c "from huggingface_hub import hf_hub_download; print(hf_hub_download('h94/IP-Adapter', 'sdxl_models/ip-adapter-plus-face_sdxl_vit-h.safetensors', local_dir=r'<repo>\tools\models\ip-adapter'))"
@@ -196,11 +196,11 @@ does not execute them. Command for the pending row:
 
 ---
 
-## Phase-0 setup (OPERATOR-RUN, PERMISSION-GATED)
+## Phase-0 setup
 
-Multi-GB downloads and a new venv. These commands are for the OPERATOR to run;
-Claude does NOT execute them (they pull large third-party binaries and are gated on
-explicit operator go-ahead). Transcribed from GENERATOR_SIDECAR_PLAN.md section 7.
+Done 2026-07; kept for a rebuild. The session runs these commands itself (operator,
+2026-12-24): check the license and write the model row first. Transcribed from
+GENERATOR_SIDECAR_PLAN.md section 7.
 Hardware is already probe-confirmed (torch 2.11.0+cu128, CUDA 12.8,
 get_device_capability()==(12,0) on the RTX 5070) - no CUDA/PyTorch upgrade needed.
 

@@ -171,26 +171,19 @@ ops\loop\executor.py       SendJournal (attempt/result) around every AHK hand-of
 
 Process conventions carried over 1:1 from RC (ADR-001):
 
-- **Supervisor pattern.** A small supervisor daemon (`ops/lw_supervisor.py` -
-  TBD, not yet written) owns long-running process lifecycle: PID lock,
-  crash restart, and the restart trigger. Registered at logon as the
-  `LW-Supervisor` scheduled task ONCE armed (see `docs/OPERATIONS.md` -
-  NOT YET REGISTERED).
-- **`restart_trigger.txt`** at the repo root. Writing `restart` to it asks the
-  supervisor to bounce the main process within ~5s. This is THE normal restart
-  path - never `Stop-Process` (hangs MCP pipes); `taskkill /F /PID` only as the
-  hard fallback.
-- **`ops/runtime/health.json`.** Heartbeat JSON for supervised processes:
-  at minimum `pid`, `alive`, `last_reload_ok`. Every restart is VERIFIED by
-  reading it back. (Producer TBD; the pipeline CLI is run-to-completion and
-  does not need one; the monitor exposes `/api/health` instead.)
+- **No supervisor.** RC's supervisor, `restart_trigger.txt` and
+  `ops/runtime/health.json` were never built here: the pipeline CLI runs to
+  completion, and the two servers are started on demand and expose `/api/health`
+  and `/api/version`. Restart a server by ending its PID (`taskkill /F /PID`, never
+  `Stop-Process`, which hangs MCP pipes) and starting it again, then run
+  `python tools/lw_served_probe.py`.
 - **`logs/YYYY-MM-DD.log`.** One log file per day, 30-day retention, UTF-8.
   The monitor additionally logs to `logs/lw_monitor.log` (pythonw has no
   console).
 - **Atomic writes only.** `tmp.write_text(...); tmp.replace(target)` for every
   runtime-consumed file - anything may be read mid-write.
 - **`py_compile` before restart.** Syntax errors crash silently under
-  `pythonw.exe`; compile every modified .py before triggering a restart.
+  `pythonw.exe`; compile every modified .py before a restart.
 - **CREATE_NO_WINDOW.** Every subprocess authored in LW code passes
   `creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)` - Legion
   focus-steal rule.

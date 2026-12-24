@@ -31,6 +31,21 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+442. DONE **2026-12-24 (PROMPT-AUDIT: instruction files rewritten for the current models; the commits of this entry).**
+   Operator grant, 2026-12-24, quoted: "frozen edit allowed". Applied to: the FLEET-COMMON block in CLAUDE.md (heading,
+   source paragraph, item 1) and its pin (ops/fleet_kit/FLEET-COMMON.md, two hashes in MANIFEST.json; KIT_VERSION stays
+   40). No kit code, hook, permission rule or settings file was edited. A later kit adoption overwrites the block, so the
+   lasting copy is the "Machine use" section below it. Also on the operator's words the same day ("be less restrictive on
+   computer/machine usage"; "operator does not wish to do anything manually... you do it."): the session installs,
+   configures and runs things itself; the operator keeps image approvals, passwords, OAuth grants and physical acts.
+   Rewritten: all 22 commands, the verifier agent, the LW rules, OPERATIONS, ARCHITECTURE, GEN_MODELS. Moved verbatim:
+   ROADMAP "Recently shipped" and docs/AGENTS.md to docs/_archive/2026-12/.
+   DECISIONS: (1) the 2 HALT files (ci_watchdog, weekly_hygiene) stay: an explicit operator hold, and nothing waits on
+   them; (2) the /gemini-headless-upgrade name stays because ops/loop/executor.py sends it; (3) the sub-agent-first banner
+   stays because the kit hook enforces it; loosening is requested from MAIN; (4) the loop stays held (operator word of
+   2026-09-16). Premise checks: health.json has no producer, restart_trigger.txt no reader, G1 thresholds read from
+   tools/lw_g1_gate.py, task states read back with Get-ScheduledTask.
+
 441. DONE **2026-12-21 (BASH-TEST-FIX + session 107 wrap; 8deea55 and the commit of this entry).**
    tests/test_hook_interpreter_resolves.py launched bare `bash`; CreateProcess resolves that to the WSL launcher in
    System32 (cold start over the 60 s limit), so one full run on aa94850 was red (1 failed, 5012 passed) and the next
@@ -285,22 +300,4 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    tools/lw_suite.py -q): exit 0, 4820 passed 18 skipped (parallel) + 211 passed 2 skipped (serial). Section 6: no
    LW item. Restart: no rotator / lane loop process running; the responder ticks load v38 fresh. Prior push CI
    (4849817): ci success. ANSWER (HOP 2, terminal): moon_sync_outbox/2026-12-14-0500-from-LW-ANSWER-to-MAIN-kit-v38-adopted.md.
-
-422. DONE **2026-12-13 (MAIN ORDER 2026-12-13-1546 Fleet Insights W50, 4 items; responder-authored; commit in this entry's commit).**
-   Note sha256 1f19abd5fec1de8e340811b86684f1dd5c7d00e4df8093d3fde1ba039dd53881 (2283 bytes), verify_main MATCH
-   (re-hashed by the responder run). ROADMAP rows W50-LW-1..4 filed before work.
-   W50-LW-1 BUILT: lw_first_pass main (non-dry batch) calls lw_next_session.record_batch -> ops/runtime/last_batch.json
-   plus a generated `LAST BATCH: first-pass <ts> PASS n FAIL n HELD n FLAG n (...)` line under SESSION; --write
-   re-stamps it so /done keeps it. Done-condition (next batch) still open.
-   W50-LW-2 DONE: `python tools/lw_presort.py agreement` pairs each operator APPROVE_<stage>/REJECT at or after a
-   presort record's generated time with that row's bucket, rewrites ops/runtime/presort/decisions.jsonl, prints the
-   agreement count. Read back live: agree 0 of 0 called pairs; pairs 0 (no operator decision since 12-07).
-   W50-LW-3 BLOCKED: the `kit-rollout v<n>` usage row is written by MAIN's rollout spawner via the vendored kit with
-   the label fixed before the child runs (v37 row: note `kit-rollout v37`, no steps); LW cannot relabel it without a
-   kit edit (item 11). Unblocks: a kit post-run note hook or MAIN's spawner appending adoption_steps.json's summary.
-   W50-LW-4 DONE: lw_inbox_responder.spawn passes return_stderr=True; on rc not 0 the disposition (= run-log reason)
-   carries output_tail() (last 300 chars of stderr, else result, ASCII one line) and child_progress().
-   Tests: tests/test_w50_lw.py (9). Suite via fleet_suite_gate + tools/lw_suite.py -q: exit 0, 4808 passed 18 skipped
-   (parallel) + 211 passed 2 skipped (serial). A raw `pytest tests -q` through the gate exited 1 first: pytest-timeout
-   in the serial-only tests/test_no_identity_enters_history.py (LEDGER 420), not a W50 change.
 
