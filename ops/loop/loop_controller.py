@@ -419,7 +419,7 @@ def cycle_source(cfg, override):
     """Pure: which directive source feeds this cycle. Precedence:
     operator override > cycle_command > fixed_directive > gemini director.
 
-    cycle_command (e.g. a self-directing slash command like /LW-Continue) is
+    cycle_command (e.g. a self-directing slash command like /headless-upgrade) is
     typed VERBATIM after /clear and SKIPS the gemini director - the command
     self-directs from its own living plan - but KEEPS the gemini auditor each
     cycle. fixed_directive skips BOTH director and auditor. Default-absent both

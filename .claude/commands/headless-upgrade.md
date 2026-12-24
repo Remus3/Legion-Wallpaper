@@ -8,7 +8,9 @@ description: Long unattended LW run - pick ROADMAP work, build it in slices, ver
 > - Split the work across more sub-agents only when it has independent parts on disjoint files. Each builder then works in its own worktree and one agent merges.
 > - Before a merge or a "done" claim on code, the read-only `verifier` agent re-checks it.
 
-The operator is away. Take the recommended option at every choice, record it, and go on. Any tool, CLI, MCP server, app, download or install that serves the task may be used, inside the locks and protections in `CLAUDE.md`.
+The operator is away. Take the recommended option at every choice, record it, and go on. Any tool, CLI, MCP server, app, download or install that serves the task may be used, inside the locks and protections in `CLAUDE.md`. Work only on public sites and tools or the operator's own machines, and do nothing destructive to them.
+
+Never `--amend`, `--no-verify`, force-push, `git add -A` or `Stop-Process`. Chat output is caveman ULTRA (operator default, `tools/caveman.md`); paths, commands, numbers and everything committed stay exact and in normal English. Answer an operator's question in plain English.
 
 ### 1. Baseline
 

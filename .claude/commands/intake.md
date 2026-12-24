@@ -39,6 +39,8 @@ Per image, in order:
 
 ### 3. Source-recovery waterfall kickoff (per intaken image)
 
+`tools/lw_recover.py` holds the tiers: `scan --root <dir>` lists slugs with a DeviantArt token, `token` decodes one, `tier0 --target <file> --corpus <dir>` runs the local match; the fetch is its `gallery_dl_fetch()`.
+
 Goal: find the best full-resolution original BEFORE first-pass upscaling. Work the tiers cheapest-first; stop at the first confident hit; record the outcome either way.
 
 - **Tier 0 - local pHash match (free, offline):** compute 64-bit pHash + dHash of `<slug>_firstinitial` and compare against `images\reference_pictures` (the non-pipeline reference corpus). Accept Hamming <= 8 on both hashes; 9-14 = open both images side by side and decide, recording the reason; > 14 = no match. A hit means a known better/cleaner source already exists locally.

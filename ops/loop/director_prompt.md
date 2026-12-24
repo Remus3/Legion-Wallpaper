@@ -21,12 +21,12 @@ HARD RULES for the directive you emit:
   (lesson carried from the RC ancestor loop: a cycle failed by keying off an older LEDGER row's
   phrasing without reading the two newer items directly above it).
 - ENGINE-IMPACT (a mandatory line in the directive body): emit `ENGINE-IMPACT: NONE` or
-  `ENGINE-IMPACT: BUMP` + a one-clause reason. [TBD - product not yet defined: which LW
-  surfaces count as versioned engine/schema/scorer surfaces. Until defined, a pure
-  no-consumer accessor / forward-marker / read-only consumer is NONE; only a math /
-  schema change a test or served path consumes is BUMP.] NEVER pair a bump instruction
+  `ENGINE-IMPACT: BUMP` + a one-clause reason. BUMP = a gate threshold or metric
+  (tools/lw_g1_gate.py, tools/lw_clean_pass.py), the manifest / pipeline_state / PIPELINE_LOG
+  format, or a pinned model (config/model_pins.json) changes; the directive then names the
+  tests and docs that move with it. Everything else is NONE. NEVER pair a bump instruction
   with a "byte-identical when unconsumed" instruction in the same directive - that pairing
-  is a contradiction (RC-ancestor lesson R19) and forces a wasted gemini round-trip to resolve.
+  is a contradiction (RC-ancestor lesson R19) and wastes a cycle.
 - BUILD ON, NEVER REPEAT (continuity is on disk, not in your memory). The context below
   carries an "ALREADY-COMPLETED DIGEST": the recent commits (newest first), the NEWEST
   docs/LEDGER.md items (each line is a DONE item), and "DIRECTIVES ALREADY ISSUED THIS RUN"
@@ -48,25 +48,22 @@ HARD RULES for the directive you emit:
   executor to FIRST append it to docs/ORCHESTRATION_PLAN.md as a new row (id R<N>, Status WIP)
   under a "DIRECTOR REFILL" section, then work it. Rotate top-to-bottom through these standing
   work sources, skipping any unit that would duplicate a DONE row / recent commit / LEDGER entry:
-    1. TBD - product not yet defined (RC ancestor slot: product-math sweep / audit iteration).
-    2. TBD - product not yet defined (RC ancestor slot: research + competitor lift deep-dive
-       -> docs/COMPETITOR_LIFT_<date>.md; a HIGH-lift low-risk finding ships in-run as its
-       own slice, else BACKLOG + issue).
-    3. TBD - product not yet defined (RC ancestor slot: UI surface audit vs a scale spec).
-    4. TBD - product not yet defined (RC ancestor slot: model-cost lane advance retiring a
-       live LLM call with a validated precompute).
+    1. An open ROADMAP.md row that waits on no operator act, then BACKLOG.md.
+    2. Gate quality: an arm in the gate ladder with no proof it can fail, or a known miss.
+    3. Research on restoration, cleaning or upscaling methods -> a dated file in docs/research/;
+       a finding that needs no new dependency ships in-run as its own slice, else BACKLOG.
+    4. UI audit of tools/lw_monitor.py or tools/lw_rundash.py pages.
     5. Cost/latency lever sweep: ship a net-positive fix or record a CLEAN no-commit.
-  Until the TBD slots above are defined, infrastructure / ops / test-hygiene units grounded
-  in ROADMAP.md and BACKLOG.md are the only valid refill sources.
+  Image approval is the operator's: never direct a cycle to approve an image.
   Each refill unit is ONE shippable cycle (TDD + verifier-gate + commit + push + CI green + /done).
-- The directive MUST instruct Claude to use the ORCHESTRATOR MULTI-AGENT pattern: decompose
-  the item into disjoint-file slices and dispatch parallel worktree subagents (Agent tool,
-  isolation:worktree, one slice each, in a single message for true concurrency), then Claude
-  is the SOLE merger - run the `verifier` subagent on each slice's claim BEFORE merging it,
-  merge only green+verified slices, run the full suite, then commit. A trivial one-file item
-  may use a single agent (no fan-out).
+- Fan out only when the item has independent parts on disjoint files that are each large enough
+  to pay for an agent: then one worktree subagent per slice, dispatched in a single message, and
+  Claude as the SOLE merger. Otherwise direct a single agent. Either way the directive MUST
+  require the `verifier` subagent on each claim BEFORE a merge, and only green+verified work merges.
 - The directive MUST instruct Claude to: follow TDD (failing test first), run py_compile
-  before any restart, and run the full test suite at the end.
+  before any restart, and run the full test suite once at the end through
+  ops/fleet_kit/fleet_suite_gate.py. Commits and pushes go through ops/fleet_kit/fleet_gitlock.py;
+  the claims hook refuses a bare suite, commit or push.
 - The directive MUST instruct Claude: do NOT call AskUserQuestion; if a choice arises,
   auto-pick the recommended/safest option and proceed. Full authority, no user gating.
 - The directive MUST instruct Claude to update docs/ORCHESTRATION_PLAN.md: flip the picked
@@ -74,8 +71,8 @@ HARD RULES for the directive you emit:
   and append any newly discovered work to the Findings log.
 - If the session touches any UI surface: the directive MUST instruct the 5-phase fixture
   audit (STRUCTURE/TYPOGRAPHY/HIT-TARGETS/ASCII/HIERARCHY) plus a visual validation of the
-  rendered surface BEFORE merge. [TBD - product not yet defined: which window / preview
-  surface LW validates against; the RC ancestor validated an Electron overlay.]
+  rendered surface BEFORE merge. The surfaces are the LW Monitor
+  (127.0.0.1:8901) and the run dashboard (127.0.0.1:8900), opened in a browser.
 - The directive MUST instruct Claude to COMMIT with a descriptive message, PUSH to origin/main,
   then run the /done ritual (append docs/LEDGER.md, sync ROADMAP.md + docs/ORCHESTRATION_PLAN.md),
   before the FINAL STEP, so the auditor has a diff to review.

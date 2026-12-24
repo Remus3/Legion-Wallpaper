@@ -217,3 +217,23 @@ def test_cli_output_goes_through_the_kit_emit_on_a_cp1252_console(monkeypatch):
 def test_cli_output_with_no_stdout_prints_nothing_and_does_not_raise(monkeypatch):
     monkeypatch.setattr(sys, "stdout", None)
     lc._out(f"{BOX} T1: do it")
+
+
+def _hook_text(tmp_path, capsys, opt_in):
+    (tmp_path / "ops").mkdir()
+    (tmp_path / "ops" / "status_board.json").write_text(
+        json.dumps({"code": "LW", "opt_in": opt_in}), encoding="ascii")
+    (tmp_path / lc.HANDOFF_NAME).write_text(HANDOFF, encoding="ascii")
+    assert lc.main(["session-start", "--root", str(tmp_path)]) == 0
+    return capsys.readouterr().out
+
+
+def test_the_board_render_is_not_requested_in_a_tree_that_has_not_opted_in(tmp_path, capsys):
+    out = _hook_text(tmp_path, capsys, opt_in=False)
+    assert "FLEET-COMMON item 13" in out
+    assert "fleet_board.py" not in out
+
+
+def test_the_board_render_is_requested_in_an_opted_in_tree(tmp_path, capsys):
+    out = _hook_text(tmp_path, capsys, opt_in=True)
+    assert "fleet_board.py render" in out

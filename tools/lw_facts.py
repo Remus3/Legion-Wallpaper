@@ -12,7 +12,7 @@ by a shared budget well under the 8s hook timeout):
   - Scheduled tasks matching LW-* via schtasks, state for each
     ("none registered yet" fallback - do NOT register tasks from here).
   - ops/runtime/health.json summary if the file exists, else
-    "no runtime yet (product TBD)".
+    "none to report".
   - Pipeline digest: per-stage counts under images/, loose files in
     0.Originals awaiting intake, needs-attention count from
     ops/runtime/pipeline_state.json, PIPELINE_LOG.md last line.
@@ -243,7 +243,7 @@ def _task_lines(anomalies: list[str]) -> list[str]:
 def _health_lines(anomalies: list[str]) -> list[str]:
     try:
         if not _HEALTH.is_file():
-            return ["- runtime: no runtime yet (product TBD) - ops/runtime/health.json absent"]
+            return ["- runtime: none to report - LW has no supervised process (ops/runtime/health.json absent)"]
         h = json.loads(_HEALTH.read_text(encoding="utf-8"))
         pid = h.get("pid")
         alive = h.get("alive")

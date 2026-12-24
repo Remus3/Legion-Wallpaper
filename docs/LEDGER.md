@@ -31,6 +31,23 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
 
 ---
 
+443. DONE **2026-12-24 (SKILLS-UPGRADE: commands trimmed, driver tools named, ROADMAP and Gemini docs corrected; the commit of this entry).**
+   Follows 442. Commands: retired `LW-Continue`, `ship-batch` and `test-first-autopilot`. No test, script, scheduled task or
+   config starts them; they repeated the hand-off file's own instructions and `headless-upgrade` section 3. Two doc mentions
+   were changed. `test-driven-development` stays: since 442 it holds LW's own rules. `gemini-headless-upgrade` and
+   `orchestrated-run` are manual-only (`disable-model-invocation: true`), so a session cannot start the held loop by itself.
+   Evidence that the executor's `/name` prompt still works: one kit spawn (kind probe, sonnet, low) of a manual-only probe
+   command returned its marker and its argument, rc 0. `headless-upgrade` stays callable, because the operator may ask for a
+   run in words. The four stage commands with a driver tool now name it. Restored to `headless-upgrade`: the ban on --amend,
+   --no-verify, force-push and `git add -A`, and the limit to public sites or the operator's machines, both dropped in 442.
+   CAVEMAN: the terse chat style is the operator's choice of 2026-06-27; a search of the ledger, history, memory and MAIN's
+   docs found no later statement that drops it, so the memory and the two command lines are back. The loop prompts lost
+   their "product not yet defined" slots. ROADMAP.md: 43 closed or superseded rows and 14 finished sub-rows moved verbatim to
+   docs/_archive/2026-12/ROADMAP_CLOSED_2026-12-24.md (line-for-line check in the move); stale states corrected in the rows
+   that stay. Tools, RED first: `lw_facts` no longer says "product TBD"; `lw_checklist` asks for a board render only in an
+   opted-in tree. The citation guard's corpus gained three live docs; its floors did not move. The loop's hold and both
+   HALT files are untouched.
+
 442. DONE **2026-12-24 (PROMPT-AUDIT: instruction files rewritten for the current models; the commits of this entry).**
    Operator grant, 2026-12-24, quoted: "frozen edit allowed". Applied to: the FLEET-COMMON block in CLAUDE.md (heading,
    source paragraph, item 1) and its pin (ops/fleet_kit/FLEET-COMMON.md, two hashes in MANIFEST.json; KIT_VERSION stays
@@ -289,15 +306,4 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    hand-off WAITING line counted from disk by --write and the kit closeout. W51-4: the responder closes a
    responder-run row left running as done or failed. W51-5: the child prompt states RUN_TIMEOUT_S and a stop point
    300 s before it. Tests: tests/test_w51_lw.py.
-
-423. DONE **2026-12-14 (MAIN ORDER 2026-12-13-1550 FLEET-KIT v38 cumulative adopted; nightly Maint-KitRollout run).**
-   Note sha256 9dde8b6c17704205a5f0a8351d4d7a5197f4d6d020d964a8986489c5ccf9abab (10358 bytes), verify_main MATCH.
-   Vendored 25 files + MANIFEST.json byte-for-byte from the bundle; MANIFEST sha256 22a3f201...ca02f equals section 1;
-   all 25 re-hashed, 0 mismatches. conformance() == [] (KIT_VERSION 38); FLEET-COMMON.md unchanged, no re-embed.
-   KIT_VERSION pins 37 -> 38 in tests/test_fleet_kit_conformance.py, tests/test_headless_env.py,
-   tests/test_promise_probe_fleet_kit.py, tools/lw_promise_probes.py; hand-off KIT line restamped v38. No section 4
-   lanes/claims/suite-gate/archive shape turned red. Gated suite (fleet_suite_gate --deadline 1797245100,
-   tools/lw_suite.py -q): exit 0, 4820 passed 18 skipped (parallel) + 211 passed 2 skipped (serial). Section 6: no
-   LW item. Restart: no rotator / lane loop process running; the responder ticks load v38 fresh. Prior push CI
-   (4849817): ci success. ANSWER (HOP 2, terminal): moon_sync_outbox/2026-12-14-0500-from-LW-ANSWER-to-MAIN-kit-v38-adopted.md.
 

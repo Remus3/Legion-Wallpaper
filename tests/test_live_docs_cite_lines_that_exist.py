@@ -69,6 +69,11 @@ _LIVE_ROOT_DOCS = (
     "docs/ARCHITECTURE.md",
     "docs/OPERATIONS.md",
     "docs/LEDGER.md",
+    # Added 2026-12-24, when closed ROADMAP rows took their citations to the archive:
+    # the loop director, the generator command and every session read these.
+    "docs/ORCHESTRATION_PLAN.md",
+    "docs/GEN_MODELS.md",
+    "LW-NEXT-SESSION.txt",
 )
 
 _CITATION = re.compile(

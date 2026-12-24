@@ -1,3 +1,8 @@
+---
+description: Prepare and start the LW headless loop (ops/loop/loop_controller.py) on a multi-session program of work.
+disable-model-invocation: true
+---
+
 # orchestrated-run
 
 > **SUBAGENT-FIRST.** The main session dispatches this whole skill to ONE sub-agent and relays only its final line; the kit hook `ops/fleet_kit/fleet_subagent_first.py` enforces it (`CLAUDE.md` FLEET-COMMON banner).

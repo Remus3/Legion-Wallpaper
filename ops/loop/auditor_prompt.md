@@ -15,8 +15,8 @@ Flag a REGRESS if you see any of:
 - a likely correctness bug, off-by-one, or broken invariant in the diff
 - scope creep beyond a single bounded item, or an edit to a CLAUDE.md "Frozen file"
   without an explicit approval note in the diff/commit
-- a version or schema bump not matched by test updates [TBD - product not yet
-  defined: the LW versioned engine/schema surfaces this applies to]
+- a version or schema bump not matched by test updates (gate thresholds and
+  metrics, manifest / pipeline_state / PIPELINE_LOG format, config/model_pins.json)
 - an em-dash / en-dash / smart-quote introduced into authored text (repo hard rule)
 
 If none of the above and the change looks coherent and tested, it is CLEAN.

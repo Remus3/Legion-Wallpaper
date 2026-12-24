@@ -21,6 +21,10 @@ Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 
    - **Fallback upscaler:** `%SystemDrive%\Tools\realesrgan\realesrgan-ncnn-vulkan.exe` with the `realesrgan-x4plus-anime` model (Vulkan; no CUDA/torch dependency). Neither available after an install attempt -> stop before any transition and report the error.
    - **Metrics (G1):** the metrics venv (pyiqa: MS-SSIM/LPIPS/DISTS) per RESTORATION_PLAN.md. Unavailable -> run the OpenCV-only subset of G1 (sharpness/halo/banding) and flag the image for operator review instead of auto-passing FR metrics.
 
+### Driver
+
+`python tools/lw_first_pass.py <slug>` (or `--all-scratch`, with `--limit <n>`; `--dry-run` first) runs sections 1 to 4 for each slug: source choice, crop to 16:9 or HOLD, upscale, `save-working`, G1, `annotate`, and `submit` on PASS or FLAG. Use it instead of doing the steps by hand. The sections below are its contract, and what to follow when a slug needs a different source, model or crop (`--crop-overrides`). It runs one image at a time on purpose; never start two.
+
 ### 1. Best-source selection (per slug)
 
 - Compare the `_firstinitial` file against any recovered source from `/intake` provenance (manifest `source_url` + fetched files). Pick the highest-true-resolution, least-compressed source; prefer a recovered clean original over a watermarked rip (recover, do not inpaint, when a clean official source exists).

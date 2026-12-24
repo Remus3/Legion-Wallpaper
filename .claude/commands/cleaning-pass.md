@@ -23,6 +23,10 @@ Contract references: `docs/research/CLEANING_INPAINT.md` (stack + install), `doc
    - **IOPaint upstream risk (LW-IOPAINT-RISK, MAIN W44 2026-10-31):** IOPaint is archived upstream (MAIN-reported: no fixes since 2025-04; PyPI's newest release is still 1.6.0, read 2026-10-31). PINNED: `iopaint==1.6.0` on that py3.11 install (torch 2.11.0+cu128), read back with `pip show iopaint` 2026-10-31. Never `pip install -U iopaint`; a reinstall is `python -m pip install iopaint==1.6.0`. FALLBACK when IOPaint will not start or breaks on a dependency: run the same LaMa model headless from the lw-clean venv with an operator-supplied box - `lw_clean_iopaint.py <slug> --region x0,y0,x1,y1` (repeat per mark; same masked LaMa, same outside-mask identity check) - and if that venv is down too, the reject stays queued as a manifest note (never an unmasked inpaint).
    - **QA slider (LW-QA-SLIDER):** `python tools/lw_qa_slider.py [--slug <slug>]` writes `ops/runtime/review/qa_slider.html` - one NEEDAUTH item, `_<stage>initial` (N-1) against `_<stage>needauth` (N) in one box with a drag divider, newest gate audit beside it; `--list` prints the queue. Read-only.
 
+### Driver
+
+Run `tools/lw_clean_pass.py` with the lw-clean venv's python: `<slug>` or `--all-scratch`, `--dry-run` first (detect and gate only). It does sections 1 to 3, writes its files to `ops/runtime/clean/`, and PRINTS the `save-working` and `submit` commands; it changes no pipeline state, so look at the result and then run the printed commands. The sections below are its contract.
+
 ### 1. DETECT (per slug, on the current working image)
 
 - Run the watermark detector (YOLO, imgsz=1024) + EasyOCR text detection over the FULL image - never assume fixed watermark positions (the corpus's confirmed class is baked-in artist-credit strips, e.g. bottom-edge text, mixed latin + CJK).

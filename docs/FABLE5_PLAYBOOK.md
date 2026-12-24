@@ -73,7 +73,7 @@ Decision authority yours; max ONE framed question at a genuine fork.
 ## 5. P2 - tonight's headless .md hygiene run (AHK, Fable window)
 
 Vehicle: `/gemini-headless-upgrade` with the objective override below
-(fallback if Gemini is down: `/LW-Continue` loop with the same override).
+(fallback: a `/headless-upgrade` run with the same override).
 Caps and model live in `ops/loop/config.json`.
 
 ```

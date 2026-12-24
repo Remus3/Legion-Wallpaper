@@ -45,12 +45,25 @@ HOOK_RULE = (
     "FLEET-COMMON item 13: print the block above as your first chat output, "
     "adding or dropping tasks to match what this session will actually do "
     "(the operator's ask first). Reprint REMAINING tasks only after every 4 "
-    "completions, new ones marked +. When none remain, run /done unprompted. "
-    "FLEET-COMMON item 18 (kit v23, LOCAL ONLY): after printing it, and after "
+    "completions, new ones marked +. When none remain, run /done unprompted.")
+
+# Item 18 is opt-in per tree (kit v32): printed only when the tracked
+# ops/status_board.json holds "opt_in": true.
+BOARD_RULE = (
+    " FLEET-COMMON item 18 (kit v23, LOCAL ONLY): after printing it, and after "
     "every reprint, pipe the printed checklist into `python "
     "ops/fleet_kit/fleet_board.py render --session <n>` (it writes board.html "
     "locally; no Artifact or ArtifactData call, nothing to push); a failed "
     "render is a hand-off line, never a blocker.")
+
+
+def hook_rule(root=ROOT) -> str:
+    """The rule under the block; the board request only for an opted-in tree."""
+    try:
+        board = _bind("fleet_kit_board", "fleet_board.py").opted_in(root)
+    except Exception:  # noqa: BLE001 - a hook never fails a session start
+        board = False
+    return HOOK_RULE + (BOARD_RULE if board else "")
 
 
 def _bind(name: str, filename: str):
@@ -229,7 +242,7 @@ def main(argv=None) -> int:
             block = session_start_block(text)
         except Exception as exc:  # noqa: BLE001 - a hook never blocks a session
             block = f"Session ? checklist\n(checklist unavailable: {type(exc).__name__})"
-        _out("# Session checklist\n\n" + block + "\n\n" + HOOK_RULE)
+        _out("# Session checklist\n\n" + block + "\n\n" + hook_rule(args.root))
         return 0
 
     try:

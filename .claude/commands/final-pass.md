@@ -23,6 +23,10 @@ Contract references: `docs/research/PIPELINE_STATE_MACHINE.md` (stage semantics 
    - **ComfyUI headless:** installed outside the repo (`comfy_dir()` in `tools/lw_comfy.py`), driven over its HTTP API. Face repair runs only when `face_repair.enabled` in `config/final_pass.json` is true; it ships false until ADR-014 is ratified. While it is off, or if ComfyUI fails, skip face/eye repair and do the deband and conformance steps. Never substitute a photo face restorer.
    - **Metrics venv** (G1/G2 numbers) per RESTORATION_PLAN.md. Unavailable -> OpenCV-only checks + operator review flag.
 
+### Driver
+
+`python tools/lw_final_pass.py <slug> --work-dir <dir>` (or `--slugs-file <file>`; `--dry-run` first; `<dir>` from `python tools/lw_paths.py scratch <name>`) runs sections 1 to 5 for each slug: gated face repair, deband, conform, G1 and G2, `save-working`, and `submit` on PASS or FLAG. A FAIL is listed and not submitted. The sections below are its contract.
+
 ### 1. Masked face/eye repair (per slug, human-gated)
 
 1. Detect anime faces; derive eye crops (landmarks if available, else upper-central face heuristic). Run the cheap eye checks (iris mirror-similarity, specular-highlight count 1-4, edge coherence) - log-only heuristics that PRIORITIZE which faces need repair.
