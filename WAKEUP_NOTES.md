@@ -79,6 +79,14 @@ The live queue is now the channel, not the gates. In priority order:
 
 ---
 
+## PREVIOUS SESSION (2026-12-24, session 108) - prompt audit, commands and docs refreshed (LEDGER 442-443)
+
+Attended; no image was touched. Shipped: 2401d96 (CLAUDE.md: full machine use, stale rules, fleet block edit), bfc2184 (docs,
+ROADMAP archive), 12ef386 (all command prompts), 9635358 (three commands retired, driver tools named, Gemini docs, closed
+ROADMAP rows archived, two tool texts), 5d3751c (command count floor). The nimble plugin is off for LW. The caveman chat
+style stays. The loop is still held and both HALT files are in place.
+Next: see LW-NEXT-SESSION.txt. Do NOT redo: LEDGER 442-443.
+
 ## PREVIOUS SESSION (2026-12-21, session 107) - final run, source redo, cleaning run, ICC fix (LEDGER 435-441)
 
 Attended. Shipped: 38a0668 85ccd8f (Dependabot 14/15), bc7f30a be94612 735ae61 5a69e58 81f15ce (pipeline fixes, 12
