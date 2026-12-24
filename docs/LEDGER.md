@@ -45,7 +45,8 @@ Pointers: open work -> `ROADMAP.md` + `BACKLOG.md`; recent sessions ->
    their "product not yet defined" slots. ROADMAP.md: 43 closed or superseded rows and 14 finished sub-rows moved verbatim to
    docs/_archive/2026-12/ROADMAP_CLOSED_2026-12-24.md (line-for-line check in the move); stale states corrected in the rows
    that stay. Tools, RED first: `lw_facts` no longer says "product TBD"; `lw_checklist` asks for a board render only in an
-   opted-in tree. The citation guard's corpus gained three live docs; its floors did not move. The loop's hold and both
+   opted-in tree. The citation guard's corpus gained three live docs; its floors did not move. The command
+   count floor in tests/test_fleet_kit_v10_wiring.py went from 20 to 19 for the three retired files. The loop's hold and both
    HALT files are untouched.
 
 442. DONE **2026-12-24 (PROMPT-AUDIT: instruction files rewritten for the current models; the commits of this entry).**

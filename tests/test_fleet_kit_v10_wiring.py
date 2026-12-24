@@ -75,7 +75,8 @@ DISPATCH = "ONE sub-agent"
 
 def test_command_docs_exist():
     """Guard the guard: an empty glob would pass the two arms below vacuously."""
-    assert len(COMMANDS) >= 20
+    # 19 since 2026-12-24: three commands were retired (LEDGER 443).
+    assert len(COMMANDS) >= 19
 
 
 def test_no_command_doc_keeps_the_inline_exception():
